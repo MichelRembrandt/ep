@@ -213,13 +213,6 @@ export class Arena extends Phaser.Scene {
     return fitPoint(level.ball, size, size);
   }
 
-  /** From kickoff until something moves it, the ball hangs still in the air. */
-  private ballWaits() {
-    const { position, velocity } = this.ball.body;
-    const spot = this.ballStart();
-    return position.x === spot.x && position.y === spot.y && !velocity.x && !velocity.y;
-  }
-
   private showScore() {
     this.onGoals(this.goals);
     this.banner.setText(`${this.goals[0]} : ${this.goals[1]}`).setColor('#f4ecf2');
@@ -309,7 +302,7 @@ export class Arena extends Phaser.Scene {
     body.restitution = b.bounce / 100;
     body.friction = b.roll / 100;
     body.frictionAir = b.airDrag / 100 / PER_SECOND;
-    if (!this.ballWaits()) this.accelerate(body, 0, b.gravity);
+    this.accelerate(body, 0, b.gravity);
     const speed = body.speed * PER_SECOND;
     if (speed > b.topSpeed) {
       const k = b.topSpeed / speed;
