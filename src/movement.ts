@@ -9,6 +9,8 @@ export interface Intent {
   downPressed: boolean;
   shootHeld: boolean;
   shootPressed: boolean;
+  pushHeld: boolean;
+  pushPressed: boolean;
 }
 
 /** What the physics world tells us about the player's surroundings. */
@@ -49,7 +51,7 @@ export function stepMotion(m: Motion, input: Intent, touch: Contacts, t: Tuning,
   const gravity = (2 * t.jumpHeight) / (rise * rise);
 
   // Still touching the floor on the first steps of a jump does not count.
-  m.grounded = touch.ground && !(m.rising && m.vy < 0);
+  m.grounded = touch.ground && !((m.rising || m.fling) && m.vy < 0);
   if (m.grounded) {
     m.rising = false;
     m.coyote = t.coyoteMs;

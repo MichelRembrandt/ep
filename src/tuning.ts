@@ -40,6 +40,8 @@ export interface GunTuning {
   reloadMs: number;
   hookSize: number; // px of leeway around players and the ball
   knockback: number; // px/s
+  pushPower: number; // px/s, from the second kind of shot
+  pushDelayMs: number;
   recoil: number; // px/s
   ropePull: number; // px/s², the same at any distance
   ropeLength: number; // px, the rope pulls until it is this short
@@ -139,7 +141,7 @@ export const BUILD_CONTROLS: SharedControl<keyof BuildTuning>[] = [
   { key: 'redX', label: 'Red X chance', hint: 'After a goal, when there is something to remove', min: 0, max: 100, step: 5, unit: '%' },
 ];
 
-export const BUILD: BuildTuning = { startObjects: 2, redX: 20 };
+export const BUILD: BuildTuning = { startObjects: 1, redX: 20 };
 
 export const BALL_CONTROLS: SharedControl<keyof BallTuning>[] = [
   { key: 'size', label: 'Ball size', hint: '', min: 20, max: 90, step: 2, unit: ' px' },
@@ -182,7 +184,14 @@ const GUN_GROUPS: Group[] = [
     ],
   },
   {
-    title: 'Push',
+    title: 'Push shot',
+    controls: [
+      { key: 'pushPower', label: 'Push strength', hint: 'Speed given to whatever it hits', min: 0, max: 2400, step: 50, unit: ' px/s' },
+      { key: 'pushDelayMs', label: 'Time between pushes', hint: '', min: 0, max: 3000, step: 50, unit: ' ms' },
+    ],
+  },
+  {
+    title: 'Hook impact',
     controls: [
       { key: 'knockback', label: 'Hit push', hint: 'Push on a player the moment the hook hits', min: 0, max: 1500, step: 20, unit: ' px/s' },
       { key: 'recoil', label: 'Recoil', hint: 'Push back on the shooter', min: 0, max: 1500, step: 20, unit: ' px/s' },
@@ -221,7 +230,7 @@ export const CONTROLS = TABS.flatMap((t) => t.groups).flatMap((g) => g.controls)
 export const GUN: GunTuning = {
   aimSpeed: 570, aimRampMs: 40, aimStart: 0, aimSnap: 0, aimWalk: 0, aimGuide: 160, aimAssist: 8, aimRemember: 0,
   shotSpeed: 4000, shotDrop: 600, hooks: 1, hookSize: 10, spread: 0, range: 1400,
-  magazine: 0, fireDelayMs: 200, reloadMs: 800, knockback: 0, recoil: 60,
+  magazine: 0, fireDelayMs: 200, reloadMs: 800, knockback: 0, recoil: 60, pushPower: 900, pushDelayMs: 500,
   ropePull: 6500, ropeLength: 90, ropeLife: 3, ropeBounce: 60, ropeGrip: 10,
   swingPush: 2200, ropeGravity: 0.8, swingDrag: 30, reelSpeed: 380, releaseBoost: 15, flingKeep: 90,
 };

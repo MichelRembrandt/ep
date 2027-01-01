@@ -1,7 +1,7 @@
 import { setPlaying } from './keyboard';
 import {
-  fitBlock, fitCrate, fitGoals, fitPoint, full, HEIGHT, INSIDE, level, mirrored, originalLevel, parseLevel,
-  PLAYER_H, PLAYER_W, resized, saveLevel, setLevel, surfaces, THIN, WIDTH, type Level, type Point, type Rect, type Size,
+  emptyLevel, exampleLevel, fitBlock, fitCrate, fitGoals, fitPoint, full, HEIGHT, INSIDE, level, mirrored, parseLevel,
+  PLAYER_H, PLAYER_W, resized, savedLevel, saveLevel, setLevel, surfaces, THIN, WIDTH, type Level, type Point, type Rect, type Size,
 } from './level';
 import type { Arena } from './scene';
 import { settings } from './settings';
@@ -49,8 +49,12 @@ export class Editor {
     $('duplicate').addEventListener('click', () => this.duplicate());
     $('delete').addEventListener('click', () => this.remove());
     $('mirror').addEventListener('click', () => this.replace(() => this.checked(mirrored(level))));
-    $('empty').addEventListener('click', () => this.replace(() => ({ ...level, blocks: [], crates: [] })));
-    $('original').addEventListener('click', () => this.replace(() => originalLevel()));
+    $('empty').addEventListener('click', () => this.replace(() => emptyLevel()));
+    $('original').addEventListener('click', () => this.replace(() => exampleLevel()));
+    $('save-level').addEventListener('click', () => this.say(saveLevel() ? 'Level saved in this browser.' : 'This browser does not allow saving. Copy the level instead.'));
+    $('saved-level').addEventListener('click', () => {
+      if (this.replace(savedLevel)) this.say('Saved level loaded.');
+    });
     $('copy-level').addEventListener('click', () => this.copy());
     $('load-level').addEventListener('click', () => {
       if (this.replace(() => parseLevel($<HTMLTextAreaElement>('level-text').value))) this.say('Level loaded.');
@@ -106,7 +110,6 @@ export class Editor {
     this.done.push(before);
     if (this.done.length > 200) this.done.shift();
     this.undone = [];
-    saveLevel();
   }
 
   private replace(make: () => Level): boolean {
@@ -131,7 +134,6 @@ export class Editor {
     if (!state) return;
     to.push(JSON.stringify(level));
     setLevel(JSON.parse(state));
-    saveLevel();
     this.picked = null;
     this.show();
   }
