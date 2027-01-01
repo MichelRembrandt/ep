@@ -1,8 +1,8 @@
 import { BALL, BALL_CONTROLS, BUILD, BUILD_CONTROLS, CONTROLS, PRESETS, type Tuning } from './tuning';
 
 const KEY = 'ep-movement';
-const VERSION = 5; // 2: soccer, with a rope that pulls. 3: slower running, less bounce. 4: one start object.
-// 5: a push shot that charges
+const VERSION = 6; // 2: soccer, with a rope that pulls. 3: slower running, less bounce. 4: one start object.
+// 6: kicks and headers instead of a push shot
 
 export const settings = {
   version: VERSION,
@@ -25,7 +25,6 @@ const CHANGED = new Set(['knockback', 'magazine', 'swingPush', 'swingDrag']);
 // Old defaults and the version that replaced them. Someone who never moved these sliders gets the new values.
 const REPLACED: Record<string, { was: number; until: number }> = {
   runSpeed: { was: 790, until: 3 }, bounce: { was: 95, until: 3 }, startObjects: { was: 2, until: 4 },
-  pushPower: { was: 900, until: 5 }, pushDelayMs: { was: 500, until: 5 },
 };
 
 /** Copies every saved number that still exists and is within its slider's limits. */

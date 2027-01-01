@@ -40,14 +40,6 @@ export interface GunTuning {
   reloadMs: number;
   hookSize: number; // px of leeway around players and the ball
   knockback: number; // px/s
-  // The second kind of shot, which blasts things away
-  pushPower: number; // px/s at full charge
-  pushTap: number; // % of that without charging
-  pushChargeMs: number; // hold this long for full charge
-  pushBlast: number; // px around the impact at full charge, half of it without charging
-  pushSelf: number; // % for the shooter, when it hits a wall or floor near them
-  pushSpeed: number; // px/s
-  pushDelayMs: number;
   recoil: number; // px/s
   ropePull: number; // px/s², the same at any distance
   ropeLength: number; // px, the rope pulls until it is this short
@@ -62,8 +54,24 @@ export interface GunTuning {
   flingKeep: number; // % of air braking ignored while flying
 }
 
+/** Kicks, headers and what they do. */
+export interface FightTuning {
+  kickPower: number; // px/s at full charge
+  kickTap: number; // % of that without charging
+  kickChargeMs: number; // hold this long for full charge
+  kickWalk: number; // % of top speed while charging
+  headerPower: number; // px/s
+  strikeReach: number; // px ahead of the player
+  strikeDelayMs: number; // after a miss
+  hitPush: number; // % of the power that the other player gets
+  stunMs: number;
+  guardPush: number; // % of a hit that comes through a block
+  comboMs: number; // between two hits
+  comboBoost: number; // % extra power for each hit
+}
+
 /** Everything that can be tuned while playing. */
-export type Tuning = Movement & GunTuning;
+export type Tuning = Movement & GunTuning & FightTuning;
 
 /** The ball is the same for both players. */
 export interface BallTuning {
@@ -192,18 +200,6 @@ const GUN_GROUPS: Group[] = [
     ],
   },
   {
-    title: 'Push shot',
-    controls: [
-      { key: 'pushPower', label: 'Push strength', hint: 'Speed given to whatever it hits, at full charge', min: 0, max: 2400, step: 50, unit: ' px/s' },
-      { key: 'pushTap', label: 'Strength of a quick tap', hint: 'Compared with full charge', min: 0, max: 100, step: 5, unit: '%' },
-      { key: 'pushChargeMs', label: 'Charge time', hint: 'Hold the key this long for full strength', min: 0, max: 2000, step: 50, unit: ' ms' },
-      { key: 'pushBlast', label: 'Blast size', hint: 'Everything this close to the impact is pushed too', min: 0, max: 400, step: 10, unit: ' px' },
-      { key: 'pushSelf', label: 'Launch yourself', hint: 'Push on the shooter when it hits a wall or the floor close by', min: 0, max: 200, step: 5, unit: '%' },
-      { key: 'pushSpeed', label: 'Push shot speed', hint: 'How fast it flies', min: 300, max: 4000, step: 50, unit: ' px/s' },
-      { key: 'pushDelayMs', label: 'Time between pushes', hint: '', min: 0, max: 3000, step: 50, unit: ' ms' },
-    ],
-  },
-  {
     title: 'Hook impact',
     controls: [
       { key: 'knockback', label: 'Hit push', hint: 'Push on a player the moment the hook hits', min: 0, max: 1500, step: 20, unit: ' px/s' },
@@ -233,9 +229,40 @@ const GUN_GROUPS: Group[] = [
   },
 ];
 
+const FIGHT_GROUPS: Group[] = [
+  {
+    title: 'Kick',
+    controls: [
+      { key: 'kickPower', label: 'Kick power', hint: 'Speed of the ball at full charge', min: 0, max: 2400, step: 50, unit: ' px/s' },
+      { key: 'kickTap', label: 'Power of a quick tap', hint: 'Compared with full charge', min: 0, max: 100, step: 5, unit: '%' },
+      { key: 'kickChargeMs', label: 'Charge time', hint: 'Hold the key this long for full power', min: 0, max: 2000, step: 50, unit: ' ms' },
+      { key: 'kickWalk', label: 'Running while charging', hint: 'Compared with top speed', min: 0, max: 100, step: 5, unit: '%' },
+    ],
+  },
+  {
+    title: 'Header and reach',
+    controls: [
+      { key: 'headerPower', label: 'Header power', hint: 'Speed of the ball', min: 0, max: 2400, step: 50, unit: ' px/s' },
+      { key: 'strikeReach', label: 'Reach', hint: 'How far kicks and headers hit', min: 10, max: 120, step: 2, unit: ' px' },
+      { key: 'strikeDelayMs', label: 'Recovery after a miss', hint: 'A hit lets you follow up sooner', min: 0, max: 1000, step: 10, unit: ' ms' },
+    ],
+  },
+  {
+    title: 'Fighting',
+    controls: [
+      { key: 'hitPush', label: 'Push on players', hint: 'Compared with the ball', min: 0, max: 200, step: 5, unit: '%' },
+      { key: 'stunMs', label: 'Stun', hint: 'No control after a hit. Trips and launches last longer', min: 0, max: 1500, step: 10, unit: ' ms' },
+      { key: 'guardPush', label: 'Push through a block', hint: '', min: 0, max: 100, step: 5, unit: '%' },
+      { key: 'comboMs', label: 'Combo window', hint: 'The longest time between two hits. Twice as long for the ball', min: 100, max: 3000, step: 50, unit: ' ms' },
+      { key: 'comboBoost', label: 'Combo bonus', hint: 'Extra power for each hit in a row', min: 0, max: 100, step: 5, unit: '%' },
+    ],
+  },
+];
+
 export const TABS: { id: string; groups: Group[] }[] = [
   { id: 'movement', groups: MOVEMENT_GROUPS },
   { id: 'gun', groups: GUN_GROUPS },
+  { id: 'fight', groups: FIGHT_GROUPS },
 ];
 export const CONTROLS = TABS.flatMap((t) => t.groups).flatMap((g) => g.controls);
 
@@ -244,9 +271,13 @@ export const GUN: GunTuning = {
   aimSpeed: 570, aimRampMs: 40, aimStart: 0, aimSnap: 0, aimWalk: 0, aimGuide: 160, aimAssist: 8, aimRemember: 0,
   shotSpeed: 4000, shotDrop: 600, hooks: 1, hookSize: 10, spread: 0, range: 1400,
   magazine: 0, fireDelayMs: 200, reloadMs: 800, knockback: 0, recoil: 60, 
-  pushPower: 1500, pushTap: 45, pushChargeMs: 600, pushBlast: 140, pushSelf: 105, pushSpeed: 2400, pushDelayMs: 350,
   ropePull: 6500, ropeLength: 90, ropeLife: 3, ropeBounce: 60, ropeGrip: 10,
   swingPush: 2200, ropeGravity: 0.8, swingDrag: 30, reelSpeed: 380, releaseBoost: 15, flingKeep: 90,
+};
+
+export const FIGHT: FightTuning = {
+  kickPower: 1700, kickTap: 45, kickChargeMs: 600, kickWalk: 70, headerPower: 950, strikeReach: 42, strikeDelayMs: 180,
+  hitPush: 70, stunMs: 380, guardPush: 25, comboMs: 900, comboBoost: 15,
 };
 
 const balanced: Movement = {
@@ -256,7 +287,7 @@ const balanced: Movement = {
   slideSpeed: 130, slideBrakeMs: 0, wallPush: 100, wallLockMs: 130,
 };
 
-/** Balanced and Snappy change movement only. Ours also sets the grapple and the ball. */
+/** Balanced and Snappy change movement only. Ours also sets the grapple, the fighting and the ball. */
 export const PRESETS = {
   Balanced: balanced,
   Snappy: { ...balanced, runSpeed: 420, accelMs: 40, stopMs: 30, turnBoost: 3, airControl: 100, jumpHeight: 140, riseMs: 270, fallGravity: 1.8, maxFall: 1100 },
@@ -264,6 +295,6 @@ export const PRESETS = {
     runSpeed: 580, accelMs: 40, stopMs: 30, turnBoost: 3, airControl: 100,
     jumpHeight: 140, riseMs: 270, fallGravity: 1.8, maxFall: 2360, shortHop: 55,
     airJumps: 0, coyoteMs: 80, bufferMs: 100, wallJump: 1,
-    slideSpeed: 800, slideBrakeMs: 1000, wallPush: 100, wallLockMs: 140, ...GUN,
+    slideSpeed: 800, slideBrakeMs: 1000, wallPush: 100, wallLockMs: 140, ...GUN, ...FIGHT,
   },
 };

@@ -1,5 +1,5 @@
 import { save, settings, SWITCHES } from './settings';
-import { BALL, BALL_CONTROLS, BUILD, BUILD_CONTROLS, CONTROLS, GUN, PRESETS, TABS, type Control, type SharedControl, type Tuning } from './tuning';
+import { BALL, BALL_CONTROLS, BUILD, BUILD_CONTROLS, CONTROLS, FIGHT, GUN, PRESETS, TABS, type Control, type SharedControl, type Tuning } from './tuning';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -60,7 +60,7 @@ export function buildPanel(onReset: () => void) {
   $('tabs').addEventListener('click', (e) => {
     const open = (e.target as HTMLElement).closest('button')?.value;
     if (!open) return;
-    for (const id of ['movement', 'gun', 'ball', 'build']) $(id).hidden = id !== open;
+    for (const id of ['movement', 'gun', 'fight', 'ball', 'build']) $(id).hidden = id !== open;
     document.querySelectorAll<HTMLButtonElement>('#tabs button').forEach((b) => (b.ariaPressed = String(b.value === open)));
   });
   $('presets').innerHTML = Object.keys(PRESETS).map((n) => `<button>${n}</button>`).join('');
@@ -87,6 +87,7 @@ export function buildPanel(onReset: () => void) {
     $(key).addEventListener('change', (e) => change({ [key]: (e.target as HTMLInputElement).checked ? 1 : 0 }));
   }
   $('reset-gun').addEventListener('click', () => change(GUN));
+  $('reset-fight').addEventListener('click', () => change(FIGHT));
   for (const key of SWITCHES) {
     $(key).addEventListener('change', (e) => {
       settings[key] = (e.target as HTMLInputElement).checked;

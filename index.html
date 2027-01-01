@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Movement playground</title>
-<meta name="claude:search" content="A two-player soccer game with grapple hooks, made of coloured boxes in an arena that starts empty, with a ball and two goals. Two people share one keyboard, swing around, hook the ball or each other and drag the ball into the goal. A second shot pushes things away and breaks the other player's rope. Players also place random platforms and crates during the match. A level designer draws and moves platforms, crates, goals and starts, and hidden sliders tune movement, grapple and ball. A physics platformer prototype.">
+<meta name="claude:search" content="A two-player soccer game with grapple hooks, made of coloured boxes in an arena that starts empty, with a ball and two goals. Two people share one keyboard, swing around, hook the ball or each other and drag the ball into the goal. They kick and head the ball and each other, with combos and blocks. Players also place random platforms and crates during the match. A level designer draws and moves platforms, crates, goals and starts, and hidden sliders tune movement, grapple and ball. A physics platformer prototype.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head>
 <body>
@@ -34,14 +34,16 @@
     </div>
     <div id="help">
     <dl>
-      <div class="orange"><dt>Orange</dt><dd><kbd>A</kbd> <kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop down, hold <kbd>2</kbd> to grapple, <kbd>3</kbd> to push</dd><dd>Goals: <b id="goals-0">0</b>. Last jump: <span id="jump-0">none yet</span></dd></div>
-      <div class="blue"><dt>Blue</dt><dd><kbd>←</kbd> <kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop down, hold <kbd>M</kbd> to grapple, <kbd>N</kbd> to push</dd><dd>Goals: <b id="goals-1">0</b>. Last jump: <span id="jump-1">none yet</span></dd></div>
+      <div class="orange"><dt>Orange</dt><dd><kbd>A</kbd> <kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop down, hold <kbd>2</kbd> to grapple, <kbd>3</kbd> kick, <kbd>4</kbd> header</dd><dd>Goals: <b id="goals-0">0</b>. Last jump: <span id="jump-0">none yet</span></dd></div>
+      <div class="blue"><dt>Blue</dt><dd><kbd>←</kbd> <kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop down, hold <kbd>M</kbd> to grapple, <kbd>N</kbd> kick, <kbd>B</kbd> header</dd><dd>Goals: <b id="goals-1">0</b>. Last jump: <span id="jump-1">none yet</span></dd></div>
     </dl>
     <p><b>Goal:</b> get the ball into the goal on the other side. Orange scores on the right, Blue on the left.</p>
     <p><b>Building:</b> the level starts with only the goals and the ball, which drops at kickoff. Before the first kickoff each player places one object, which appears on both sides. After every 5 goals, counted together, the player who is behind places a random one. Nobody does when the score is level. Move it with your direction keys and place it with your grapple key. A red X removes an object that someone placed.</p>
     <p><b>Grapple:</b> hold the grapple key, tilt with up and down, turn with left and right, and let go to fire. The hook holds on to walls, the ball, crates and the other player, and pulls. It flies through the light jump-through platforms. Inside a goal area your rope lets go and you cannot shoot, and a rope that holds the ball snaps when it crosses one. While you hang, left and right swing, up and down change the rope. Tap the grapple key to let go, or hold it to let go and aim again.</p>
-    <p><b>Push:</b> aim and fire it the same way with the push key. Hold the key longer for a stronger shot with a bigger blast. It knocks away the player, ball or crate that it hits, and everything close to it. Shoot the floor or a wall next to you to launch yourself. The other player loses their rope when you push them, or the ball or crate they are holding. Your own rope stays.</p>
-    <p>Keys go by position, so on AZERTY Orange plays with ZQSD, é and the key for &quot;, and Blue grapples with the comma key. <kbd>R</kbd> starts a new match, in another level size.</p>
+    <p><b>Kick and header:</b> hold the kick key for more power and let go to kick. A header goes off at once. Both hit the ball, crates and the other player, and a hit makes the other player drop their rope. Press up or down while you hold the kick key to choose the kick: up launches, down trips on the ground and dives in the air. Up and down steer a header too.</p>
+    <p><b>Combos:</b> after a hit you can follow up at once, and each hit in a row is stronger. Header then kick is a headbutt kick. Trip then up kick is a launch. Up kick then a down kick in the air is a slam. Up kick then a kick or header is a volley, also on the ball.</p>
+    <p><b>Block:</b> hold kick and header together. Block just before a hit to parry, which stuns the attacker. A trip gets through a block, and so does the grapple.</p>
+    <p>Keys go by position, so on AZERTY Orange plays with ZQSD, é, &quot; and ', and Blue grapples with the comma key. <kbd>R</kbd> starts a new match, in another level size.</p>
     </div>
   </section>
   <aside hidden>
@@ -50,7 +52,7 @@
       <button value="both">Both</button><button value="0">Orange</button><button value="1">Blue</button>
     </div>
     <div id="tabs" class="row" role="group" aria-label="What to tune">
-      <button value="movement" aria-pressed="true">Movement</button><button value="gun" aria-pressed="false">Shots</button><button value="ball" aria-pressed="false">Ball</button><button value="build" aria-pressed="false">Building</button>
+      <button value="movement" aria-pressed="true">Movement</button><button value="gun" aria-pressed="false">Grapple</button><button value="fight" aria-pressed="false">Fight</button><button value="ball" aria-pressed="false">Ball</button><button value="build" aria-pressed="false">Building</button>
     </div>
     <section id="movement">
       <div id="presets" class="row" role="group" aria-label="Movement presets"></div>
@@ -60,7 +62,11 @@
     <section id="gun" hidden>
       <div id="gun-sliders" class="sliders"></div>
       <label><input type="checkbox" id="aimRemember"> Keep the last aim angle</label>
-      <div class="row"><button id="reset-gun">Reset shot sliders</button></div>
+      <div class="row"><button id="reset-gun">Reset grapple sliders</button></div>
+    </section>
+    <section id="fight" hidden>
+      <div id="fight-sliders" class="sliders"></div>
+      <div class="row"><button id="reset-fight">Reset fight sliders</button></div>
     </section>
     <section id="ball" hidden>
       <div id="ball-sliders" class="sliders"></div>
