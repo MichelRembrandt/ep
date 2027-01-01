@@ -1,7 +1,8 @@
 import * as Phaser from 'phaser';
 import { changeLength, hangGravity, launch, newGun, ropeTension, shotAngle, stepGun, stepSwing, type Gun } from './gun';
+import { Builder, NAMES, rectOfBuilt, type Turn } from './build';
 import { readIntent } from './keyboard';
-import { crosses, HEIGHT, level, PLAYER_H, PLAYER_W, ropeTop, surfaces, WIDTH, type Block } from './level';
+import { allCrates, built, crosses, HEIGHT, level, PLAYER_H, PLAYER_W, ropeTop, surfaces, WIDTH, type Block } from './level';
 import { newMotion, stepMotion, type Intent, type Motion } from './movement';
 import { settings } from './settings';
 
@@ -32,6 +33,7 @@ interface Mover {
 }
 
 interface Crate extends Mover {
+  home: { x: number; y: number }; // where it starts at every kickoff
   box: Phaser.GameObjects.Rectangle;
   rope: { tie: any; length: number } | null; // for hanging crates
 }
@@ -70,6 +72,10 @@ export class Arena extends Phaser.Scene {
   ball!: Mover;
   private disc!: Phaser.GameObjects.Graphics;
   private banner!: Phaser.GameObjects.Text;
+  /** While someone has an object to place, the match stands still. */
+  builder = new Builder(() => this.buildLevel());
+  private labels: Phaser.GameObjects.Text[] = [];
+  private loser = 0;
   private cheer = 0; // ms until the next kickoff, 0 while playing
   shots: Shot[] = [];
   private volleys = 0;
@@ -111,12 +117,15 @@ export class Arena extends Phaser.Scene {
     this.makeBall();
     this.banner = this.add.text(WIDTH / 2, 62, '', { fontSize: '40px', fontStyle: 'bold', color: '#f4ecf2' }).setOrigin(0.5).setResolution(2);
     this.sketch = this.add.graphics();
-    this.showScore();
+    this.labels = COLORS.map((_, i) =>
+      this.add.text(i ? WIDTH - 40 : 40, 34, '', { fontSize: '18px', color: i ? '#45d0df' : '#ff9a3c', align: i ? 'right' : 'left', lineSpacing: 4, backgroundColor: '#241a2b', padding: { x: 8, y: 6 } })
+        .setOrigin(i, 0).setResolution(2).setVisible(false),
+    );
+    this.reset();
   }
 
   /** Call this after the level changed. It also restarts the match. */
   rebuild() {
-    this.buildLevel();
     this.reset();
   }
 
@@ -143,12 +152,17 @@ export class Arena extends Phaser.Scene {
         collisionFilter: { category: b.oneWay ? this.oneWayBit(b) : SOLID, mask: -1, group: 0 },
       });
     });
-    this.crates = level.crates.map((c) => {
+    // Objects that players placed have their owner's colour around them, because a red X can remove them.
+    for (const b of built) {
+      const r = rectOfBuilt(b);
+      if (b.block) this.scenery.lineStyle(2, COLORS[b.owner], 0.8).strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+    }
+    this.crates = allCrates().map((c) => {
       const body = this.matter.add.rectangle(c.x, c.y, c.size, c.size, {
         density: 0.00015, friction: 0.35, restitution: 0.05,
         collisionFilter: { category: CRATE, mask: -1, group: 0 },
       });
-      const box = this.add.rectangle(c.x, c.y, c.size, c.size, 0xa9835a).setStrokeStyle(3, 0x7d5d3c);
+      const box = this.add.rectangle(c.x, c.y, c.size, c.size, 0xa9835a).setStrokeStyle(3, COLORS[built.find((b) => b.crate === c)?.owner ?? -1] ?? 0x7d5d3c);
       box.setDepth(-1); // behind the players, also when it was added later
       let rope = null;
       if (c.hangs) {
@@ -157,13 +171,16 @@ export class Arena extends Phaser.Scene {
         const tie = this.matter.add.worldConstraint(body as any, length, 0.9, { pointA: { x: c.x, y: top }, pointB: { x: 0, y: -c.size / 2 } });
         rope = { tie, length };
       }
-      return { body, box, rope, lastX: c.x, lastY: c.y, lastAngle: 0 };
+      return { body, box, rope, home: { x: c.x, y: c.y }, lastX: c.x, lastY: c.y, lastAngle: 0 };
     });
   }
 
   reset() {
     this.goals = [0, 0];
+    this.builder.clear();
+    this.buildLevel();
     this.kickoff();
+    if (settings.building && !this.editing) this.builder.start();
   }
 
   private kickoff() {
@@ -173,8 +190,8 @@ export class Arena extends Phaser.Scene {
     this.place(this.ball, level.ball.x, level.ball.y);
     Body.setAngularVelocity(this.ball.body, 0);
     this.shots = [];
-    this.crates.forEach((c, i) => {
-      this.place(c, level.crates[i].x, level.crates[i].y);
+    this.crates.forEach((c) => {
+      this.place(c, c.home.x, c.home.y);
       Body.setAngle(c.body, 0);
       Body.setAngularVelocity(c.body, 0);
       c.lastAngle = 0;
@@ -231,6 +248,10 @@ export class Arena extends Phaser.Scene {
   }
 
   private step() {
+    if (this.builder.busy) {
+      this.players.forEach((_, i) => this.builder.step(i, readIntent(i), STEP));
+      return;
+    }
     for (const m of [...this.players, ...this.crates, this.ball]) {
       m.lastX = m.body.position.x;
       m.lastY = m.body.position.y;
@@ -250,7 +271,7 @@ export class Arena extends Phaser.Scene {
     }
     const lost = ({ body: { position: p } }: Mover) => p.x < -60 || p.x > WIDTH + 60 || p.y < -60 || p.y > HEIGHT + 60;
     this.players.forEach((p, i) => lost(p) && this.spawn(i));
-    this.crates.forEach((c, i) => lost(c) && this.place(c, level.crates[i].x, level.crates[i].y));
+    this.crates.forEach((c) => lost(c) && this.place(c, c.home.x, c.home.y));
     if (lost(this.ball)) this.place(this.ball, level.ball.x, level.ball.y);
     this.checkGoal();
   }
@@ -353,13 +374,16 @@ export class Arena extends Phaser.Scene {
   private checkGoal() {
     if (this.cheer) {
       this.cheer = Math.max(0, this.cheer - STEP);
-      if (!this.cheer) this.kickoff();
+      if (this.cheer) return;
+      this.kickoff();
+      if (settings.building) this.builder.afterGoal(this.loser);
       return;
     }
     const { x, y } = this.ball.body.position;
     const side = level.goals.findIndex((g) => x > g.x && x < g.x + g.w && y > g.y && y < g.y + g.h);
     if (side < 0) return;
     const scorer = 1 - side;
+    this.loser = side;
     this.goals[scorer]++;
     this.showScore();
     this.banner.setText(scorer ? 'Blue scores!' : 'Orange scores!').setColor(scorer ? '#45d0df' : '#ff9a3c');
@@ -627,6 +651,40 @@ export class Arena extends Phaser.Scene {
         p.trail.forEach((d, n) => n % 4 || this.trails.fillCircle(d.x, d.y, 2.5));
       }
     });
+    this.drawBuild();
+  }
+
+  /** What both players are placing. */
+  private drawBuild() {
+    const g = this.overlay;
+    this.builder.turns.forEach((turn, i) => {
+      const label = this.labels[i].setVisible(turn !== null);
+      if (!turn) return;
+      const [piece] = turn.pieces;
+      const count = turn.total > 1 ? ` (${turn.total - turn.pieces.length + 1} of ${turn.total})` : '';
+      const keys = i ? 'Arrow keys move, M places' : 'A D W S move, 2 places';
+      label.setText(`${NAMES[piece.kind]}${count}\n${turn.why || (piece.kind === 'x' ? keys.replace('places', 'removes') : keys)}`);
+      if (piece.kind === 'x') return this.drawX(turn);
+      const shake = turn.nudge ? Math.sin(turn.nudge / 12) * 4 : 0;
+      this.builder.ghosts(turn).forEach((r, n) => {
+        const color = turn.why ? 0xff5a5a : COLORS[i];
+        g.fillStyle(color, n ? 0.25 : 0.6).fillRect(r.x + shake, r.y, r.w, r.h);
+        g.lineStyle(2, color, n ? 0.6 : 1).strokeRect(r.x + shake, r.y, r.w, r.h);
+        if (piece.kind === 'hanging') g.lineStyle(2, color, 0.6).lineBetween(r.x + r.w / 2, ropeTop({ x: r.x + r.w / 2, y: r.y + r.h / 2, size: r.h }), r.x + r.w / 2, r.y);
+      });
+    });
+  }
+
+  private drawX(turn: Turn) {
+    const g = this.overlay;
+    const gone = built.filter((b) => b === turn.target || (this.builder.mirror && b.pair === turn.target?.pair));
+    for (const b of gone) {
+      const r = rectOfBuilt(b);
+      g.fillStyle(0xff3b3b, 0.4).fillRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
+      g.lineStyle(3, 0xff3b3b).strokeRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
+    }
+    const { x, y } = turn.at;
+    g.lineStyle(9, 0xff3b3b).lineBetween(x - 18, y - 18, x + 18, y + 18).lineBetween(x + 18, y - 18, x - 18, y + 18);
   }
 
   private drawGun(p: Player, index: number, x: number, y: number) {

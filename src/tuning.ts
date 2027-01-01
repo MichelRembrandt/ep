@@ -126,9 +126,22 @@ const MOVEMENT_GROUPS: Group[] = [
   },
 ];
 
-export interface BallControl extends Omit<Control, 'key'> { key: keyof BallTuning }
+/** Placing objects during a match. */
+export interface BuildTuning {
+  startObjects: number; // per player, before the first kickoff
+  redX: number; // % chance after a goal
+}
 
-export const BALL_CONTROLS: BallControl[] = [
+export interface SharedControl<K> extends Omit<Control, 'key'> { key: K }
+
+export const BUILD_CONTROLS: SharedControl<keyof BuildTuning>[] = [
+  { key: 'startObjects', label: 'Objects at the start', hint: 'For each player, always mirrored', min: 0, max: 5, step: 1, unit: '' },
+  { key: 'redX', label: 'Red X chance', hint: 'After a goal, when there is something to remove', min: 0, max: 100, step: 5, unit: '%' },
+];
+
+export const BUILD: BuildTuning = { startObjects: 2, redX: 20 };
+
+export const BALL_CONTROLS: SharedControl<keyof BallTuning>[] = [
   { key: 'size', label: 'Ball size', hint: '', min: 20, max: 90, step: 2, unit: ' px' },
   { key: 'weight', label: 'Ball weight', hint: 'Compared with a player. Heavy balls tug you along', min: 5, max: 300, step: 5, unit: '%' },
   { key: 'bounce', label: 'Ball bounce', hint: '', min: 0, max: 95, step: 5, unit: '%' },

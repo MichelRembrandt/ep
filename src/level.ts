@@ -67,6 +67,11 @@ const DEFAULT_LEVEL: Level = {
   ball: { x: 640, y: 420 },
 };
 
+/** Something a player placed during the match. Mirror images share a `pair`. */
+export interface Built { owner: number; pair: number; block?: Block; crate?: Crate }
+/** Lasts for one match and is never saved with the level. */
+export const built: Built[] = [];
+
 const KEY = 'ep-level';
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
@@ -79,11 +84,13 @@ export function setLevel(next: Level) {
 
 export const defaultLevel = () => copy(DEFAULT_LEVEL);
 
-/** Every fixed surface: the outer walls, the platforms and a crossbar on each goal. */
+/** Every fixed surface: the outer walls, the platforms, a crossbar on each goal and what players placed. */
 export function surfaces(): Block[] {
   const bars = level.goals.map((g, i) => ({ x: i ? g.x - 8 : g.x, y: g.y - BAR, w: g.w + 8, h: BAR }));
-  return [...BORDER, ...level.blocks, ...bars];
+  return [...BORDER, ...level.blocks, ...bars, ...built.flatMap((b) => b.block ?? [])];
 }
+
+export const allCrates = (): Crate[] => [...level.crates, ...built.flatMap((b) => b.crate ?? [])];
 
 /** Where the rope of a hanging crate is tied: the underside of the nearest surface above. */
 export function ropeTop(c: Crate): number {
