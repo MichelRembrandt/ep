@@ -84,7 +84,9 @@ export function buildPanel(onReset: () => void) {
     });
   }
   $('presets').addEventListener('click', (e) => {
-    const preset = PRESETS[(e.target as HTMLElement).closest('button')?.textContent as keyof typeof PRESETS];
+    const name = (e.target as HTMLElement).closest('button')?.textContent;
+    if (name === 'Ours') Object.assign(settings.ball, BALL);
+    const preset = PRESETS[name as keyof typeof PRESETS];
     if (preset) change(preset);
   });
   $('target').addEventListener('click', (e) => {

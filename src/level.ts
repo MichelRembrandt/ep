@@ -10,10 +10,12 @@ export interface Rect { x: number; y: number; w: number; h: number }
 export interface Block extends Rect { oneWay?: boolean }
 export interface Point { x: number; y: number }
 
+/** By centre. A hanging crate has a rope to whatever is straight above it. */
+export interface Crate extends Point { size: number; hangs?: boolean }
+
 export interface Level {
   blocks: Block[];
-  /** Loose crates, by centre. */
-  crates: (Point & { size: number })[];
+  crates: Crate[];
   /** Orange defends the first goal, Blue the second. Each one gets a crossbar. */
   goals: [Rect, Rect];
   /** Where Orange and Blue start, by centre. */
@@ -57,6 +59,8 @@ const DEFAULT_LEVEL: Level = {
     { x: 665, y: 614, size: 44 },
     { x: 1050, y: 322, size: 36 },
     { x: 230, y: 322, size: 36 },
+    { x: 400, y: 170, size: 40, hangs: true },
+    { x: 880, y: 170, size: 40, hangs: true },
   ],
   goals: [{ x: 20, y: 436, w: 72, h: 124 }, { x: 1188, y: 436, w: 72, h: 124 }],
   spawns: [{ x: 130, y: 532 }, { x: 1150, y: 532 }],
@@ -81,6 +85,30 @@ export function surfaces(): Block[] {
   return [...BORDER, ...level.blocks, ...bars];
 }
 
+/** Where the rope of a hanging crate is tied: the underside of the nearest surface above. */
+export function ropeTop(c: Crate): number {
+  const top = c.y - c.size / 2;
+  const above = surfaces().filter((b) => c.x > b.x && c.x < b.x + b.w && b.y + b.h <= top + 1);
+  return Math.max(INSIDE.top, ...above.map((b) => b.y + b.h));
+}
+
+/** Whether the straight line from a to b touches a box. */
+export function crosses(r: Rect, a: Point, b: Point): boolean {
+  let from = 0;
+  let to = 1;
+  for (const [start, step, low, high] of [[a.x, b.x - a.x, r.x, r.x + r.w], [a.y, b.y - a.y, r.y, r.y + r.h]]) {
+    if (step === 0) {
+      if (start < low || start > high) return false;
+      continue;
+    }
+    const t1 = (low - start) / step;
+    const t2 = (high - start) / step;
+    from = Math.max(from, Math.min(t1, t2));
+    to = Math.min(to, Math.max(t1, t2));
+  }
+  return from <= to;
+}
+
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
 /** Keeps a box inside the arena and above its smallest size. */
@@ -93,10 +121,10 @@ export function fit(r: Rect, minW: number, minH: number): Rect {
 export const fitBlock = (b: Block): Block =>
   b.oneWay ? { ...fit({ ...b, h: THIN }, 40, THIN), oneWay: true } : fit(b, MIN_SOLID, MIN_SOLID);
 export const fitGoal = (g: Rect): Rect => fit(g, 40, 50);
-export function fitCrate(c: Point & { size: number }) {
+export function fitCrate(c: Crate): Crate {
   const size = clamp(c.size, 20, 120);
   const r = fit({ x: c.x - size / 2, y: c.y - size / 2, w: size, h: size }, size, size);
-  return { x: r.x + size / 2, y: r.y + size / 2, size };
+  return { x: r.x + size / 2, y: r.y + size / 2, size, ...(c.hangs && { hangs: true }) };
 }
 export function fitPoint(p: Point, w: number, h: number): Point {
   const r = fit({ x: p.x - w / 2, y: p.y - h / 2, w, h }, w, h);

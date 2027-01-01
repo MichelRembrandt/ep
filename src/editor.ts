@@ -12,7 +12,7 @@ const snap = (v: number) => Math.round(v / GRID) * GRID;
 
 type Kind = 'block' | 'crate' | 'goal' | 'spawn' | 'ball';
 interface Item { kind: Kind; index: number }
-type Tool = 'select' | 'block' | 'thin' | 'crate';
+type Tool = 'select' | 'block' | 'thin' | 'crate' | 'hanging';
 /** 0 is the left or top edge, 1 the right or bottom edge. */
 interface Corner { sx: 0 | 1; sy: 0 | 1 }
 type Drag = { from: Point; before: string; rect: Rect; corner: Corner | null; drawing: boolean; moved: boolean };
@@ -77,7 +77,7 @@ export class Editor {
     const centre = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
     if (kind === 'block') level.blocks[index] = fitBlock({ ...level.blocks[index], ...r });
     else if (kind === 'goal') level.goals[index] = fitGoal(r);
-    else if (kind === 'crate') level.crates[index] = fitCrate({ ...centre, size: Math.max(r.w, r.h) });
+    else if (kind === 'crate') level.crates[index] = fitCrate({ ...level.crates[index], ...centre, size: Math.max(r.w, r.h) });
     else if (kind === 'spawn') level.spawns[index] = fitPoint(centre, PLAYER_W, PLAYER_H);
     else level.ball = fitPoint(centre, settings.ball.size, settings.ball.size);
   }
@@ -134,13 +134,14 @@ export class Editor {
   private undo() { this.step(this.done, this.undone); }
   private redo() { this.step(this.undone, this.done); }
 
-  private add(kind: 'block' | 'thin' | 'crate', r: Rect): Item | null {
+  private add(tool: Exclude<Tool, 'select'>, r: Rect): Item | null {
+    const kind = tool === 'hanging' ? 'crate' : tool;
     const problem = full(kind);
     if (problem) {
       this.say(problem);
       return null;
     }
-    if (kind === 'crate') level.crates.push(fitCrate({ x: r.x + r.w / 2, y: r.y + r.h / 2, size: r.w }));
+    if (kind === 'crate') level.crates.push(fitCrate({ x: r.x + r.w / 2, y: r.y + r.h / 2, size: r.w, hangs: tool === 'hanging' }));
     else level.blocks.push(fitBlock(kind === 'thin' ? { ...r, oneWay: true } : r));
     return kind === 'crate' ? { kind, index: level.crates.length - 1 } : { kind: 'block', index: level.blocks.length - 1 };
   }
@@ -160,7 +161,7 @@ export class Editor {
     if (item?.kind !== 'block' && item?.kind !== 'crate') return;
     const before = JSON.stringify(level);
     const r = this.rect(item);
-    const kind = item.kind === 'crate' ? 'crate' : level.blocks[item.index].oneWay ? 'thin' : 'block';
+    const kind = item.kind === 'crate' ? (level.crates[item.index].hangs ? 'hanging' : 'crate') : level.blocks[item.index].oneWay ? 'thin' : 'block';
     const added = this.add(kind, { ...r, x: r.x + 20, y: r.y - 20 });
     if (!added) return;
     this.picked = added;
@@ -183,7 +184,7 @@ export class Editor {
 
     if (this.tool !== 'select') {
       const start = { x: snap(p.x), y: snap(p.y) };
-      const size = this.tool === 'crate' ? 40 : 20;
+      const size = this.tool === 'crate' || this.tool === 'hanging' ? 40 : 20;
       const item = this.add(this.tool, { ...start, w: this.tool === 'thin' ? 40 : size, h: this.tool === 'thin' ? THIN : size });
       if (!item) return;
       this.picked = item;

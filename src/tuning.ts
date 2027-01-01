@@ -13,7 +13,6 @@ export interface Movement {
   airJumps: number;
   coyoteMs: number;
   bufferMs: number;
-  fastFall: number; // x falling gravity while holding down
   wallJump: number; // 0 or 1, turns on wall slides and wall jumps
   slideSpeed: number; // px/s
   slideBrakeMs: number; // top fall speed to standstill on a wall
@@ -29,6 +28,7 @@ export interface GunTuning {
   aimSnap: number; // degrees between steps, 0 is smooth
   aimWalk: number; // % of top speed while aiming
   aimGuide: number; // px of dotted line
+  aimAssist: number; // degrees either side that still find a target
   aimRemember: number; // 0 or 1, start from the last angle
   shotSpeed: number; // px/s
   shotDrop: number; // px/s²
@@ -66,6 +66,7 @@ export interface BallTuning {
   roll: number; // % friction
   airDrag: number; // % of speed lost per second
   topSpeed: number; // px/s
+  noRope: number; // px around each goal where ropes and shots are also banned
 }
 
 export interface Control {
@@ -104,7 +105,6 @@ const MOVEMENT_GROUPS: Group[] = [
     controls: [
       { key: 'airControl', label: 'Air control', hint: 'Steering compared with the ground', min: 0, max: 150, step: 5, unit: '%' },
       { key: 'fallGravity', label: 'Fall weight', hint: 'Gravity on the way down', min: 0.5, max: 4, step: 0.1, unit: '×' },
-      { key: 'fastFall', label: 'Fast fall', hint: 'Extra gravity while holding down', min: 1, max: 10, step: 0.1, unit: '×' },
       { key: 'maxFall', label: 'Top fall speed', hint: 'Falling never gets faster than this', min: 200, max: 2600, step: 20, unit: ' px/s' },
     ],
   },
@@ -136,9 +136,10 @@ export const BALL_CONTROLS: BallControl[] = [
   { key: 'roll', label: 'Ball grip', hint: 'How much it grabs the ground', min: 0, max: 100, step: 5, unit: '%' },
   { key: 'airDrag', label: 'Ball slowdown', hint: 'Speed lost each second', min: 0, max: 300, step: 5, unit: '%' },
   { key: 'topSpeed', label: 'Top ball speed', hint: '', min: 400, max: 2600, step: 50, unit: ' px/s' },
+  { key: 'noRope', label: 'Wider no-rope zone', hint: 'Extra room around each goal without ropes or shots', min: 0, max: 300, step: 10, unit: ' px' },
 ];
 
-export const BALL: BallTuning = { size: 44, weight: 30, bounce: 95, gravity: 1600, roll: 10, airDrag: 15, topSpeed: 2000 };
+export const BALL: BallTuning = { size: 44, weight: 30, bounce: 85, gravity: 1600, roll: 10, airDrag: 15, topSpeed: 2000, noRope: 0 };
 
 const GUN_GROUPS: Group[] = [
   {
@@ -148,6 +149,7 @@ const GUN_GROUPS: Group[] = [
       { key: 'aimRampMs', label: 'Aim ease-in', hint: 'High makes short taps more precise', min: 0, max: 600, step: 10, unit: ' ms' },
       { key: 'aimStart', label: 'Starting angle', hint: '0 is straight ahead, 90 is straight up', min: 0, max: 90, step: 5, unit: '°' },
       { key: 'aimSnap', label: 'Angle steps', hint: '0 is smooth', min: 0, max: 45, step: 5, unit: '°' },
+      { key: 'aimAssist', label: 'Auto aim', hint: 'Bends the shot to a ball, player or crate this close to your aim. 0 is off', min: 0, max: 45, step: 1, unit: '°' },
       { key: 'aimWalk', label: 'Walking while aiming', hint: 'Compared with top speed. 0 stands still', min: 0, max: 100, step: 5, unit: '%' },
       { key: 'aimGuide', label: 'Aim guide length', hint: 'Dotted line that shows the flight path', min: 0, max: 1000, step: 20, unit: ' px' },
     ],
@@ -204,7 +206,7 @@ export const CONTROLS = TABS.flatMap((t) => t.groups).flatMap((g) => g.controls)
 
 // Michel's latest playtest settings, 2027-01-01, with a rope that pulls like the one in Liero.
 export const GUN: GunTuning = {
-  aimSpeed: 570, aimRampMs: 40, aimStart: 0, aimSnap: 0, aimWalk: 0, aimGuide: 160, aimRemember: 0,
+  aimSpeed: 570, aimRampMs: 40, aimStart: 0, aimSnap: 0, aimWalk: 0, aimGuide: 160, aimAssist: 8, aimRemember: 0,
   shotSpeed: 4000, shotDrop: 600, hooks: 1, hookSize: 10, spread: 0, range: 1400,
   magazine: 0, fireDelayMs: 200, reloadMs: 800, knockback: 0, recoil: 60,
   ropePull: 6500, ropeLength: 90, ropeLife: 3, ropeBounce: 60, ropeGrip: 10,
@@ -214,18 +216,18 @@ export const GUN: GunTuning = {
 const balanced: Movement = {
   runSpeed: 340, accelMs: 90, stopMs: 70, turnBoost: 1.8, airControl: 70,
   jumpHeight: 135, riseMs: 340, fallGravity: 1.5, maxFall: 900, shortHop: 55,
-  airJumps: 0, coyoteMs: 80, bufferMs: 100, fastFall: 1.8, wallJump: 0,
+  airJumps: 0, coyoteMs: 80, bufferMs: 100, wallJump: 0,
   slideSpeed: 130, slideBrakeMs: 0, wallPush: 100, wallLockMs: 130,
 };
 
-/** Balanced and Snappy change movement only. Ours also sets the grapple. */
+/** Balanced and Snappy change movement only. Ours also sets the grapple and the ball. */
 export const PRESETS = {
   Balanced: balanced,
   Snappy: { ...balanced, runSpeed: 420, accelMs: 40, stopMs: 30, turnBoost: 3, airControl: 100, jumpHeight: 140, riseMs: 270, fallGravity: 1.8, maxFall: 1100 },
   Ours: {
-    runSpeed: 790, accelMs: 40, stopMs: 30, turnBoost: 3, airControl: 100,
+    runSpeed: 580, accelMs: 40, stopMs: 30, turnBoost: 3, airControl: 100,
     jumpHeight: 140, riseMs: 270, fallGravity: 1.8, maxFall: 2360, shortHop: 55,
-    airJumps: 0, coyoteMs: 80, bufferMs: 100, fastFall: 4.9, wallJump: 1,
+    airJumps: 0, coyoteMs: 80, bufferMs: 100, wallJump: 1,
     slideSpeed: 800, slideBrakeMs: 1000, wallPush: 100, wallLockMs: 140, ...GUN,
   },
 };
