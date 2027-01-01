@@ -1,11 +1,11 @@
 import * as Phaser from 'phaser';
 import { changeLength, hangGravity, launch, newGun, ropeTension, shotAngle, stepGun, stepSwing, type Gun } from './gun';
+import { busy, charge, giveRest, land, MOVES, newFighter, parries, stepFighter, strikeBox, type Fighter, type Strike } from './fight';
 import { Builder, NAMES, rectOfBuilt, type Turn } from './build';
 import { readIntent } from './keyboard';
 import { allCrates, built, crosses, fitPoint, HEIGHT, INSIDE, level, PLAYER_H, PLAYER_W, ropeTop, surfaces, WIDTH, type Block } from './level';
 import { newMotion, stepMotion, type Intent, type Motion } from './movement';
 import { settings } from './settings';
-import type { Tuning } from './tuning';
 
 const STEP = 1000 / 120; // ms. Physics always advances in equal steps.
 const PER_SECOND = 60; // Matter measures velocity in px per 1/60 s
@@ -15,8 +15,11 @@ const SHOULDER = 10; // px above the player's centre
 const GUN_LENGTH = 26;
 const TOP_SPEED = 2400; // px/s, fast enough and still safe from passing through walls
 const ROPE_WARNING_MS = 700; // blinks this long before it lets go
-const PUSH_LIFT = 550; // px/s upward for a pushed player who stands, or the floor would stop them at once
-const PUFF_MS = 260; // the burst where a push shot hits
+const HIT_LIFT = 300; // px/s upward for a player who is hit while standing, or the floor would stop them at once
+const PUFF_MS = 260; // the burst where a hit lands
+const SHOUT_MS = 900; // combo names
+const DIVE = 800; // px/s down during a dive kick
+const BOUNCE = 560; // px/s up after a dive kick lands
 const CHEER_MS = 1400; // between a goal and the next kickoff
 
 // Collision categories. Each jump-through platform also gets its own, from bit 5 up.
@@ -51,7 +54,7 @@ interface Player extends Mover {
   trail: { x: number; y: number }[];
   jump: { fromY: number; peakY: number; ms: number } | null;
   gun: Gun;
-  pusher: Gun; // aims the push shot
+  fight: Fighter;
   hook: Hook | null;
   pull: Velocity; // px/s² from every rope on this player
   dragged: boolean; // a rope to a wall or a player is pulling
@@ -63,7 +66,7 @@ interface Velocity { vx: number; vy: number }
 /** A rope's far end, fixed to a point on a body so that it follows whatever it hit. */
 interface Hook { length: number; age: number; body: any; x: number; y: number; angle: number; volley: number }
 
-interface Shot extends Velocity { push: boolean; charge: number; owner: number; volley: number; x: number; y: number; lastX: number; lastY: number; flown: number }
+interface Shot extends Velocity { owner: number; volley: number; x: number; y: number; lastX: number; lastY: number; flown: number }
 
 export interface JumpReport { player: number; height: number; ms: number }
 
@@ -84,6 +87,8 @@ export class Arena extends Phaser.Scene {
   private cheer = 0; // ms until the next kickoff, 0 while playing
   shots: Shot[] = [];
   private puffs: { x: number; y: number; age: number; color: number; size: number }[] = [];
+  private shouts: { text: Phaser.GameObjects.Text; ms: number }[] = [];
+  private freeze = 0; // ms that everything stands still to make a hit land
   private volleys = 0;
   private overlay!: Phaser.GameObjects.Graphics;
   /** The designer draws its handles on this. */
@@ -115,7 +120,7 @@ export class Arena extends Phaser.Scene {
         lastX: s.x, lastY: s.y, lastAngle: 0,
         motion: newMotion(i ? -1 : 1),
         supported: new Set(), dropping: null, squash: 0, trail: [], jump: null,
-        gun: newGun(settings.tunings[i]), pusher: newGun(settings.tunings[i]), hook: null, pull: { vx: 0, vy: 0 }, dragged: false, landed: 0,
+        gun: newGun(settings.tunings[i]), fight: newFighter(), hook: null, pull: { vx: 0, vy: 0 }, dragged: false, landed: 0,
       });
     });
     this.overlay = this.add.graphics();
@@ -123,6 +128,10 @@ export class Arena extends Phaser.Scene {
     this.makeBall();
     this.banner = this.add.text(WIDTH / 2, 62, '', { fontSize: '40px', fontStyle: 'bold', color: '#f4ecf2' }).setOrigin(0.5).setResolution(2);
     this.sketch = this.add.graphics();
+    this.shouts = COLORS.map((_, i) => ({
+      text: this.add.text(0, 0, '', { fontSize: '24px', fontStyle: 'bold', align: 'center', color: i ? '#45d0df' : '#ff9a3c', stroke: '#241a2b', strokeThickness: 6 }).setOrigin(0.5, 1).setResolution(2),
+      ms: 0,
+    }));
     this.labels = COLORS.map((_, i) =>
       this.add.text(i ? WIDTH - 40 : 40, 34, '', { fontSize: '18px', color: i ? '#45d0df' : '#ff9a3c', align: i ? 'right' : 'left', lineSpacing: 4, backgroundColor: '#241a2b', padding: { x: 8, y: 6 } })
         .setOrigin(i, 0).setResolution(2).setVisible(false),
@@ -200,6 +209,8 @@ export class Arena extends Phaser.Scene {
     Body.setAngularVelocity(this.ball.body, 0);
     this.shots = [];
     this.puffs = [];
+    this.freeze = 0;
+    for (const q of this.shouts) q.ms = 0;
     this.crates.forEach((c) => {
       this.place(c, c.home.x, c.home.y);
       Body.setAngle(c.body, 0);
@@ -242,7 +253,7 @@ export class Arena extends Phaser.Scene {
     this.place(p, level.spawns[index].x, level.spawns[index].y);
     p.motion = newMotion(index ? -1 : 1);
     p.gun = newGun(settings.tunings[index]);
-    p.pusher = newGun(settings.tunings[index]);
+    p.fight = newFighter();
     p.supported.clear();
     p.dropping = p.jump = p.hook = null;
     p.trail = [];
@@ -250,6 +261,10 @@ export class Arena extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
+    for (const s of this.shouts) {
+      s.ms = this.editing ? 0 : Math.max(0, s.ms - delta);
+      s.text.setAlpha(Math.min(1, s.ms / 250));
+    }
     // After a hiccup, or a hidden tab, skip time instead of racing to catch up.
     if (this.editing) {
       this.behind = 0;
@@ -268,6 +283,10 @@ export class Arena extends Phaser.Scene {
       this.players.forEach((_, i) => this.builder.step(i, readIntent(i), STEP));
       return;
     }
+    if (this.freeze > 0) {
+      this.freeze -= STEP;
+      return;
+    }
     for (const m of [...this.players, ...this.crates, this.ball]) {
       m.lastX = m.body.position.x;
       m.lastY = m.body.position.y;
@@ -277,6 +296,7 @@ export class Arena extends Phaser.Scene {
     this.pullRopes();
     this.slackRopes();
     this.players.forEach((p, i) => this.movePlayer(p, i));
+    this.players.forEach((p, i) => this.landStrike(p, i));
     this.moveShots();
     this.puffs = this.puffs.filter((q) => (q.age += STEP) < PUFF_MS);
     this.matter.world.step(STEP);
@@ -412,7 +432,7 @@ export class Arena extends Phaser.Scene {
     const t = settings.tunings[index];
     const m = p.motion;
     const { x, y } = p.body.position;
-    const input = this.useGun(p, index, readIntent(index));
+    const input = this.useGun(p, index, this.fight(p, index, readIntent(index)));
     const feet = y + PLAYER_H / 2;
 
     if (input.downPressed && m.grounded) p.dropping = [...p.supported].find((b) => this.above(b, x)) ?? null;
@@ -490,34 +510,24 @@ export class Arena extends Phaser.Scene {
     if (this.inGoal(p)) {
       // No dragging the ball in from behind: the goal areas are free of ropes and shots.
       if (p.hook) this.letGo(p, 0);
-      p.gun.aiming = p.pusher.aiming = false;
+      p.gun.aiming = false;
       return input;
     }
     // The same for a rope that reaches through a goal, for example from on top of the crossbar.
     if (p.hook?.body === this.ball.body && level.goals.some((g) => crosses(g, p.body.position, this.ball.body.position))) this.letGo(p, 0);
     const onRope = p.hook !== null;
     if (input.shootPressed && p.hook) this.letGo(p, t.releaseBoost);
-    // The key pressed last decides which shot is being aimed.
-    if (input.shootPressed) p.pusher.aiming = false;
-    else if (input.pushPressed) p.gun.aiming = false;
     const fired = stepGun(p.gun, input, onRope, t, STEP);
-    const pushInput = { ...input, shootHeld: input.pushHeld, shootPressed: input.pushPressed && !input.shootPressed };
-    if (stepGun(p.pusher, pushInput, false, { ...t, fireDelayMs: t.pushDelayMs, magazine: 0 }, STEP)) {
-      const angle = this.aim(p, index, p.pusher);
-      const { x, y } = p.body.position;
-      const at = { x, y: y - SHOULDER, lastX: x, lastY: y - SHOULDER };
-      this.shots.push({ ...at, vx: Math.cos(angle) * t.pushSpeed, vy: Math.sin(angle) * t.pushSpeed, push: true, charge: this.charge(p, t), owner: index, volley: 0, flown: 0 });
-    }
     if (fired) {
-      const angle = this.aim(p, index, p.gun);
+      const angle = this.aim(p, index);
       const { x, y } = p.body.position;
       const volley = ++this.volleys;
       for (const v of launch(angle, t)) {
-        this.shots.push({ ...v, push: false, charge: 0, owner: index, volley, x, y: y - SHOULDER, lastX: x, lastY: y - SHOULDER, flown: 0 });
+        this.shots.push({ ...v, owner: index, volley, x, y: y - SHOULDER, lastX: x, lastY: y - SHOULDER, flown: 0 });
       }
       if (t.recoil) this.push(p, -Math.cos(angle) * t.recoil, -Math.sin(angle) * t.recoil);
     }
-    if (!p.gun.aiming && !p.pusher.aiming) return input;
+    if (!p.gun.aiming) return input;
 
     // While aiming, the direction keys point the gun instead of moving the player.
     if (input.move) m.facing = input.move > 0 ? 1 : -1;
@@ -526,11 +536,10 @@ export class Arena extends Phaser.Scene {
   }
 
   /** The angle a shot would take, bent to the target nearest to the player's own aim. */
-  private aim(p: Player, index: number, gun: Gun): number {
+  private aim(p: Player, index: number): number {
     const t = settings.tunings[index];
-    const own = shotAngle(gun, p.motion.facing, t);
+    const own = shotAngle(p.gun, p.motion.facing, t);
     const from = { x: p.body.position.x, y: p.body.position.y - SHOULDER };
-    const speed = gun === p.pusher ? t.pushSpeed : t.shotSpeed;
     let best = own;
     let nearest = (t.aimAssist * Math.PI) / 180;
     if (!nearest) return best;
@@ -539,7 +548,7 @@ export class Arena extends Phaser.Scene {
       const far = Math.hypot(x - from.x, y - from.y);
       if (far > t.range) continue;
       // Aim at where it will be when the hook arrives, and a little higher to make up for the drop.
-      const s = far / speed;
+      const s = far / t.shotSpeed;
       const dx = x + body.velocity.x * PER_SECOND * s - from.x;
       const dy = y + body.velocity.y * PER_SECOND * s - (t.shotDrop * s * s) / 2 - from.y;
       const angle = Math.atan2(dy, dx);
@@ -557,58 +566,129 @@ export class Arena extends Phaser.Scene {
     p.motion.fling = true;
   }
 
-  /** How far a push shot is charged, from 0 to 1. */
-  private charge(p: Player, t: Tuning) {
-    return t.pushChargeMs ? Math.min(1, p.pusher.heldMs / t.pushChargeMs) : 1;
+  /** Kicks, headers and blocks. Returns what is left of the input for the gun and for moving. */
+  private fight(p: Player, index: number, input: Intent): Intent {
+    const t = settings.tunings[index];
+    const m = p.motion;
+    const f = p.fight;
+    const stunned = f.stun > 0;
+    // The button pressed last counts.
+    if (input.kickPressed || input.headerPressed) p.gun.aiming = false;
+    else if (input.shootPressed) f.charging = false;
+    const strike = stepFighter(f, input, m.grounded, t, STEP);
+    if (stunned) {
+      p.gun.aiming = false;
+      if (!m.grounded) m.fling = true;
+      return {
+        move: 0, jumpHeld: false, jumpPressed: false, down: false, downPressed: false, shootHeld: false, shootPressed: false,
+        kickHeld: false, kickPressed: false, headerHeld: false, headerPressed: false,
+      };
+    }
+    if (strike?.move === 'diveKick') {
+      m.vy = Math.max(m.vy, DIVE);
+      m.rising = false;
+    } else if (strike?.move === 'header') {
+      m.vx = m.facing * Math.max(Math.abs(m.vx), 420); // a short lunge
+    }
+    if (!busy(f)) return input;
+    // Up and down choose the kick now, so they do not jump or drop.
+    if (input.move) m.facing = input.move > 0 ? 1 : -1;
+    const walk = f.guard ? 0.25 : t.kickWalk / 100;
+    return { ...input, move: input.move * walk, jumpHeld: m.rising, jumpPressed: false, down: false, downPressed: false };
   }
 
-  /** A push shot hit something. It pushes that, and everything near it that no wall protects. */
-  private blast(shot: Shot, hit: any) {
-    const t = settings.tunings[shot.owner];
-    const power = t.pushPower * (t.pushTap / 100 + (1 - t.pushTap / 100) * shot.charge);
-    const size = t.pushBlast * (0.5 + 0.5 * shot.charge);
-    this.puffs.push({ x: shot.x, y: shot.y, age: 0, color: COLORS[shot.owner], size: Math.max(20, size) });
-    if (shot.charge > 0.5) this.cameras.main.shake(90, 0.003 * shot.charge);
-
-    const shooter = this.players[shot.owner];
-    const enemy = this.players[1 - shot.owner];
-    const flight = Math.hypot(shot.vx, shot.vy) || 1;
-    for (const { body } of [...this.players, this.ball, ...this.crates]) {
-      const own = body === shooter.body;
-      // Only walls and floors launch the shooter, so that hitting a close ball or player does not.
-      if (own && !hit.isStatic) continue;
-      const { x, y } = body.position;
-      const far = Math.hypot(x - shot.x, y - shot.y);
-      let way = { x: shot.vx / flight, y: shot.vy / flight };
-      let strength = power * (own ? t.pushSelf / 100 : 1);
-      if (body !== hit) {
-        const gap = Math.max(0, far - Math.sqrt(body.area) / 2);
-        if (gap >= size || this.surfaces.some((b) => !b.oneWay && crosses(b, shot, body.position))) continue;
-        strength *= 1 - (0.6 * gap) / size;
-        way = far ? { x: (x - shot.x) / far, y: (y - shot.y) / far } : { x: 0, y: -1 };
+  /** Hits everything in front of a player who is in the middle of a kick or header, once each. */
+  private landStrike(p: Player, index: number) {
+    const f = p.fight;
+    const s = f.strike;
+    if (!s || this.cheer) return;
+    const t = settings.tunings[index];
+    const enemy = this.players[1 - index];
+    const from = p.body.position;
+    const box = strikeBox(s, p.motion.facing, from.x, from.y, t);
+    for (const { body } of [enemy, this.ball, ...this.crates]) {
+      const { min, max } = body.bounds;
+      if (s.hit.has(body) || max.x < box.x || min.x > box.x + box.w || max.y < box.y || min.y > box.y + box.h) continue;
+      if (this.surfaces.some((b) => !b.oneWay && crosses(b, from, body.position))) continue;
+      s.hit.add(body);
+      if (body === enemy.body) {
+        if (enemy.fight.rest) continue;
+        if (enemy.fight.guard && s.move !== 'sweep') {
+          this.blocked(p, enemy, index, s);
+          continue;
+        }
       }
-      this.shove(body, way.x * strength, way.y * strength);
-      if (body === enemy.body || enemy.hook?.body === body) this.letGo(enemy, 0);
+      this.strike(p, enemy, index, s, body);
+      if (!f.strike) return; // it was parried
     }
   }
 
-  private shove(body: any, vx: number, vy: number) {
+  private strike(p: Player, enemy: Player, index: number, s: Strike, body: any) {
+    const t = settings.tunings[index];
+    const onPlayer = body === enemy.body;
+    const hit = land(p.fight, s, body, p.motion.facing, onPlayer, t);
+    const { x, y } = body.position;
+    const run = onPlayer ? 0 : p.motion.vx * 0.3; // a run-up helps
+    if (onPlayer) {
+      const standing = enemy.motion.grounded;
+      this.launch(body, hit.vx, standing ? Math.min(hit.vy, -HIT_LIFT) : hit.vy);
+      enemy.fight.stun = Math.max(enemy.fight.stun, hit.stun);
+      if (hit.last) giveRest(enemy.fight);
+      this.letGo(enemy, 0);
+    } else {
+      this.launch(body, hit.vx + run, hit.vy);
+      if (enemy.hook?.body === body) this.letGo(enemy, 0);
+      if (p.hook?.body === body) this.letGo(p, 0); // or the rope would pull it straight back
+    }
+    // A dive kick bounces off what it hits, which sets up the next move.
+    if (s.move === 'diveKick') {
+      p.motion.vy = -BOUNCE;
+      p.motion.grounded = false;
+      p.landed = 0;
+      Body.setVelocity(p.body, { x: p.body.velocity.x, y: -BOUNCE / PER_SECOND });
+    }
+    const weight = Math.max(s.charge, hit.combo ? 0.8 : 0.2);
+    this.puffs.push({ x: (x + p.body.position.x) / 2, y, age: 0, color: COLORS[index], size: 26 + 44 * weight });
+    if (onPlayer || weight > 0.6) this.freeze = 25 + 55 * weight;
+    if (weight > 0.6) this.cameras.main.shake(90, 0.004 * weight);
+    if (hit.combo || hit.hits > 1) this.shout(index, x, y - 50, `${hit.combo}${hit.combo ? '\n' : ''}${hit.hits > 1 ? `${hit.hits} hits` : ''}`);
+  }
+
+  private blocked(p: Player, enemy: Player, index: number, s: Strike) {
+    const way = p.motion.facing;
+    const { x, y } = enemy.body.position;
+    this.puffs.push({ x: (x + p.body.position.x) / 2, y, age: 0, color: 0xffffff, size: 30 });
+    if (parries(enemy.fight)) {
+      p.fight.stun = settings.tunings[1 - index].stunMs * 1.6;
+      p.fight.strike = null;
+      p.fight.chain = null;
+      this.launch(p.body, -way * 350, -HIT_LIFT);
+      this.letGo(p, 0);
+      this.freeze = 70;
+      this.shout(1 - index, x, y - 50, 'Parry!');
+      return;
+    }
+    const power = settings.tunings[index].kickPower * (0.4 + 0.6 * s.charge) * (settings.tunings[1 - index].guardPush / 100);
+    this.launch(enemy.body, way * power, enemy.motion.grounded ? -150 : enemy.motion.vy);
+  }
+
+  /** Sends something off at this speed, whatever it was doing before. */
+  private launch(body: any, vx: number, vy: number) {
+    // Nothing may get fast enough to pass through a wall.
+    const slow = Math.min(1, TOP_SPEED / (Math.hypot(vx, vy) || 1));
     const p = this.players.find((q) => q.body === body);
-    if (!p) {
-      Body.setVelocity(body, { x: body.velocity.x + vx / PER_SECOND, y: body.velocity.y + vy / PER_SECOND });
-    } else if (vx || vy) {
-      const m = p.motion;
-      const standing = m.grounded;
-      this.push(p, vx, vy);
-      if (standing) m.vy = Math.min(m.vy, -PUSH_LIFT);
-      m.grounded = false;
+    if (p) {
+      Object.assign(p.motion, { vx: vx * slow, vy: vy * slow, fling: true, rising: false, grounded: p.motion.grounded && vy >= 0 });
       p.landed = 0;
     }
-    // Nothing may get fast enough to pass through a wall.
-    const v = p ? { x: p.motion.vx / PER_SECOND, y: p.motion.vy / PER_SECOND } : { ...body.velocity };
-    const slow = Math.min(1, TOP_SPEED / PER_SECOND / (Math.hypot(v.x, v.y) || 1));
-    Body.setVelocity(body, { x: v.x * slow, y: v.y * slow });
-    if (p) Object.assign(p.motion, { vx: v.x * slow * PER_SECOND, vy: v.y * slow * PER_SECOND });
+    Body.setVelocity(body, { x: (vx * slow) / PER_SECOND, y: (vy * slow) / PER_SECOND });
+  }
+
+  private shout(index: number, x: number, y: number, text: string) {
+    const s = this.shouts[index];
+    s.ms = SHOUT_MS;
+    const k = WIDTH / 1280;
+    s.text.setText(text).setScale(k).setPosition(Phaser.Math.Clamp(x, 110 * k, WIDTH - 110 * k), Math.max(70 * k, y));
   }
 
   private letGo(p: Player, boost: number) {
@@ -646,11 +726,6 @@ export class Arena extends Phaser.Scene {
         const { x, y } = enemy.body.position;
         const hitEnemy = Math.abs(next.x - x) < PLAYER_W / 2 + t.hookSize && Math.abs(next.y - y) < PLAYER_H / 2 + t.hookSize;
         const hitBall = Math.hypot(next.x - ball.position.x, next.y - ball.position.y) < ball.circleRadius + t.hookSize;
-        if (shot.push && (hitEnemy || hitBall)) {
-          Object.assign(shot, next);
-          this.blast(shot, hitBall ? ball : enemy.body);
-          return false;
-        }
         if (hitEnemy || hitBall) {
           if (hitEnemy && t.knockback) this.push(enemy, (shot.vx / t.shotSpeed) * t.knockback, (shot.vy / t.shotSpeed) * t.knockback);
           // Hold the middle, so that the rope does not hang in the air beside it.
@@ -660,8 +735,7 @@ export class Arena extends Phaser.Scene {
         }
         const body = Query.point(solids, next)[0];
         if (body) {
-          if (shot.push) this.blast(shot, body);
-          else this.attach(shot, body);
+          this.attach(shot, body);
           return false;
         }
         Object.assign(shot, next);
@@ -735,6 +809,7 @@ export class Arena extends Phaser.Scene {
       p.box.setPosition(x, y + PLAYER_H / 2).setScale(1 / tall, tall);
       p.eye.setPosition(x + p.motion.facing * 7, y + PLAYER_H / 2 - PLAYER_H * 0.76 * tall);
       this.drawGun(p, i, x, y - SHOULDER);
+      this.drawFight(p, i, x, y);
       if (settings.trails) {
         this.trails.fillStyle(COLORS[i], 0.45);
         p.trail.forEach((d, n) => n % 4 || this.trails.fillCircle(d.x, d.y, 2.5));
@@ -782,11 +857,42 @@ export class Arena extends Phaser.Scene {
     g.lineStyle(9, 0xff3b3b).lineBetween(x - 18, y - 18, x + 18, y + 18).lineBetween(x + 18, y - 18, x - 18, y + 18);
   }
 
+  private drawFight(p: Player, index: number, x: number, y: number) {
+    const g = this.overlay;
+    const f = p.fight;
+    const { facing } = p.motion;
+    const now = this.time.now;
+    p.box.setAlpha(f.rest && Math.floor(now / 70) % 2 ? 0.45 : 1);
+    const foot = (angle: number, length: number, size: number, color = 0xf4ecf2) => {
+      const end = { x: x + Math.cos(angle) * length * facing, y: y + 14 - Math.sin(angle) * length };
+      g.lineStyle(9, COLORS[index]).lineBetween(x, y + 14, end.x, end.y);
+      g.fillStyle(color).fillCircle(end.x, end.y, size);
+    };
+    if (f.strike) {
+      const { move, ms } = f.strike;
+      const out = Math.sin(Math.min(1, ms / 60) * (Math.PI / 2));
+      const angle = (MOVES[move].angle * Math.PI) / 180;
+      if (move === 'header' || move === 'highHeader' || move === 'downHeader') {
+        const far = 16 + 18 * out;
+        g.fillStyle(COLORS[index]).fillCircle(x + Math.cos(angle) * far * facing, y - 18 - Math.sin(angle) * far, 15);
+      } else foot(angle, 20 + 30 * out, 8);
+    } else if (f.charging) {
+      // The leg swings back, and the foot turns white at full power.
+      const c = charge(f, settings.tunings[index]);
+      foot(Math.PI + 0.5 - 0.5 * c, 22 + 8 * c, 5 + 7 * c, c < 1 ? COLORS[index] : 0xffffff);
+    }
+    if (f.guard) g.lineStyle(parries(f) ? 6 : 3, 0xf4ecf2, parries(f) ? 1 : 0.6).strokeCircle(x, y, 38);
+    if (f.stun) {
+      g.fillStyle(0xffe27a);
+      for (let i = 0; i < 3; i++) g.fillCircle(x + Math.cos(now / 110 + i * 2.1) * 20, y - 40 + Math.sin(now / 110 + i * 2.1) * 5, 3.5);
+    }
+  }
+
   private drawGun(p: Player, index: number, x: number, y: number) {
     const g = this.overlay;
     const t = settings.tunings[index];
     let angle = p.motion.facing === 1 ? 0 : Math.PI;
-    const gun = p.pusher.aiming ? p.pusher : p.gun;
+    const { gun } = p;
     if (p.hook) {
       const end = this.anchor(p.hook);
       angle = Math.atan2(end.y - y, end.x - x);
@@ -798,25 +904,15 @@ export class Arena extends Phaser.Scene {
     if (gun.aiming) {
       // The player's own aim. That auto aim may bend the shot stays hidden.
       angle = shotAngle(gun, p.motion.facing, t);
-      g.fillStyle(gun === p.pusher ? COLORS[index] : 0xf4ecf2, !gun.reload && !gun.cooldown ? 0.9 : 0.3);
+      g.fillStyle(0xf4ecf2, !gun.reload && !gun.cooldown ? 0.9 : 0.3);
       for (let far = GUN_LENGTH + 10; far < t.aimGuide; far += 16) {
-        const s = far / (gun === p.pusher ? t.pushSpeed : t.shotSpeed);
+        const s = far / t.shotSpeed;
         g.fillRect(x + Math.cos(angle) * far - 1.5, y + Math.sin(angle) * far + (t.shotDrop * s * s) / 2 - 1.5, 3, 3);
       }
     }
     g.lineStyle(8, 0xf4ecf2, this.inGoal(p) ? 0.25 : 1).lineBetween(x, y, x + Math.cos(angle) * GUN_LENGTH, y + Math.sin(angle) * GUN_LENGTH);
-    if (p.pusher.aiming) {
-      // The charge grows at the muzzle and turns white when it is full.
-      const charge = this.charge(p, t);
-      g.fillStyle(charge < 1 ? COLORS[index] : 0xffffff).fillCircle(x + Math.cos(angle) * GUN_LENGTH, y + Math.sin(angle) * GUN_LENGTH, 4 + 9 * charge);
-    }
     for (const shot of this.shots) {
       if (shot.owner !== index) continue;
-      if (shot.push) {
-        g.lineStyle(4, COLORS[index], 0.5).lineBetween(shot.lastX, shot.lastY, shot.x, shot.y);
-        g.fillStyle(COLORS[index]).fillCircle(shot.x, shot.y, 6 + 7 * shot.charge);
-        continue;
-      }
       g.lineStyle(1.5, 0xf4ecf2, 0.5).lineBetween(x, y, shot.x, shot.y);
       g.fillStyle(COLORS[index]).fillRect(shot.x - 4, shot.y - 4, 8, 8);
     }

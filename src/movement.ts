@@ -9,8 +9,10 @@ export interface Intent {
   downPressed: boolean;
   shootHeld: boolean;
   shootPressed: boolean;
-  pushHeld: boolean;
-  pushPressed: boolean;
+  kickHeld: boolean;
+  kickPressed: boolean;
+  headerHeld: boolean;
+  headerPressed: boolean;
 }
 
 /** What the physics world tells us about the player's surroundings. */
