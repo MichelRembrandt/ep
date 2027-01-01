@@ -1,7 +1,8 @@
 import * as Phaser from 'phaser';
+import { holdRope, launch, newGun, reel, shotAngle, stepGun, stepSwing, type Gun, type Rope } from './gun';
 import { readIntent } from './keyboard';
 import { BLOCKS, CRATES, HEIGHT, SPAWNS, WIDTH, type Block } from './level';
-import { newMotion, stepMotion, type Motion } from './movement';
+import { newMotion, stepMotion, type Intent, type Motion } from './movement';
 import { settings } from './settings';
 
 const STEP = 1000 / 120; // ms. Physics always advances in equal steps.
@@ -10,6 +11,11 @@ const PLAYER_W = 30;
 const PLAYER_H = 56;
 const COLORS = [0xff9a3c, 0x45d0df];
 const TRAIL_DOTS = 160;
+const SHOULDER = 10; // px above the player's centre
+const GUN_LENGTH = 26;
+const HEALTH = 100;
+const SAFE_MS = 1000; // after coming back
+const CRATE_PULL = 900; // px/s at most
 
 // Collision categories. Each jump-through platform also gets its own, from bit 4 up.
 const SOLID = 1;
@@ -35,7 +41,21 @@ interface Player extends Mover {
   squash: number; // above 0 is flat, below 0 is stretched
   trail: { x: number; y: number }[];
   jump: { fromY: number; peakY: number; ms: number } | null;
+  gun: Gun;
+  hook: Hook | null;
+  /** Velocity asked of Matter on the rope, and the one to carry on with if nothing got in the way. */
+  swing: { move: Velocity; after: Velocity } | null;
+  health: number;
+  flash: number; // ms
+  safe: number; // ms
 }
+
+interface Velocity { vx: number; vy: number }
+
+/** A rope's far end, fixed to a point on a body so that it follows crates. */
+interface Hook extends Rope { body: any; x: number; y: number; angle: number; volley: number }
+
+interface Shot extends Velocity { owner: number; volley: number; x: number; y: number; lastX: number; lastY: number; flown: number }
 
 export interface JumpReport { player: number; height: number; ms: number }
 
@@ -46,6 +66,11 @@ export class Arena extends Phaser.Scene {
   players: Player[] = [];
   crates: Mover[] = [];
   onJump: (r: JumpReport) => void = () => {};
+  onWins: (wins: number[]) => void = () => {};
+  wins = [0, 0];
+  shots: Shot[] = [];
+  private volleys = 0;
+  private overlay!: Phaser.GameObjects.Graphics;
   private blocks: any[] = [];
   private trails!: Phaser.GameObjects.Graphics;
   private behind = 0;
@@ -85,30 +110,42 @@ export class Arena extends Phaser.Scene {
         lastX: s.x, lastY: s.y, lastAngle: 0,
         motion: newMotion(i ? -1 : 1),
         supported: new Set(), dropping: null, squash: 0, trail: [], jump: null,
+        gun: newGun(settings.tunings[i]), hook: null, swing: null, health: HEALTH, flash: 0, safe: 0,
       });
     });
+    this.overlay = this.add.graphics();
   }
 
   reset() {
-    const place = (m: Mover, x: number, y: number) => {
-      Body.setPosition(m.body, { x, y });
-      Body.setVelocity(m.body, { x: 0, y: 0 });
-      m.lastX = x;
-      m.lastY = y;
-    };
-    this.players.forEach((p, i) => {
-      place(p, SPAWNS[i].x, SPAWNS[i].y);
-      p.motion = newMotion(i ? -1 : 1);
-      p.supported.clear();
-      p.dropping = p.jump = null;
-      p.trail = [];
-    });
+    this.wins = [0, 0];
+    this.onWins(this.wins);
+    this.players.forEach((_, i) => this.spawn(i, i));
+    this.shots = [];
     this.crates.forEach((c, i) => {
-      place(c, CRATES[i].x, CRATES[i].y);
+      this.place(c, CRATES[i].x, CRATES[i].y);
       Body.setAngle(c.body, 0);
       Body.setAngularVelocity(c.body, 0);
       c.lastAngle = 0;
     });
+  }
+
+  private place(m: Mover, x: number, y: number) {
+    Body.setPosition(m.body, { x, y });
+    Body.setVelocity(m.body, { x: 0, y: 0 });
+    m.lastX = x;
+    m.lastY = y;
+  }
+
+  private spawn(index: number, side: number) {
+    const p = this.players[index];
+    this.place(p, SPAWNS[side].x, SPAWNS[side].y);
+    p.motion = newMotion(side ? -1 : 1);
+    p.gun = newGun(settings.tunings[index]);
+    p.supported.clear();
+    p.dropping = p.jump = p.hook = p.swing = null;
+    p.trail = [];
+    p.health = HEALTH;
+    p.flash = p.safe = 0;
   }
 
   update(_time: number, delta: number) {
@@ -128,22 +165,30 @@ export class Arena extends Phaser.Scene {
       m.lastAngle = m.body.angle;
     }
     this.players.forEach((p, i) => this.movePlayer(p, i));
+    this.moveShots();
     this.matter.world.step(STEP);
     for (const p of this.players) {
       // Read back what the collisions did, such as a bumped head or a heavy crate.
       p.motion.vx = p.body.velocity.x * PER_SECOND;
       p.motion.vy = p.body.velocity.y * PER_SECOND;
+      if (p.swing && p.hook) {
+        const { move, after } = p.swing;
+        if (Math.hypot(p.motion.vx - move.vx, p.motion.vy - move.vy) < 1) Object.assign(p.motion, after);
+        // Something blocked the way, so the rope must not wind up like a spring.
+        const end = this.anchor(p.hook);
+        p.hook.length = Math.max(p.hook.length, Math.hypot(end.x - p.body.position.x, end.y - p.body.position.y) - 4);
+      }
     }
-    const lost = [...this.players, ...this.crates].some(
-      ({ body: { position: p } }) => p.x < -60 || p.x > WIDTH + 60 || p.y < -60 || p.y > HEIGHT + 60,
-    );
-    if (lost) this.reset();
+    const lost = ({ body: { position: p } }: Mover) => p.x < -60 || p.x > WIDTH + 60 || p.y < -60 || p.y > HEIGHT + 60;
+    this.players.forEach((p, i) => lost(p) && this.spawn(i, i));
+    this.crates.forEach((c, i) => lost(c) && this.place(c, CRATES[i].x, CRATES[i].y));
   }
 
   private movePlayer(p: Player, index: number) {
-    const input = readIntent(index);
+    const t = settings.tunings[index];
     const m = p.motion;
     const { x, y } = p.body.position;
+    const input = this.useGun(p, index, readIntent(index));
     const feet = y + PLAYER_H / 2;
 
     if (input.downPressed && m.grounded) p.dropping = [...p.supported].find((b) => this.above(b, x)) ?? null;
@@ -163,7 +208,11 @@ export class Arena extends Phaser.Scene {
 
     const wasGrounded = m.grounded;
     const fallSpeed = m.vy;
-    const jumped = stepMotion(m, input, { ground, wall }, settings.tunings[index], STEP);
+    // Crates come to the player. Everything else holds the player up.
+    const hanging = p.hook !== null && p.hook.body.isStatic;
+    let jumped = false;
+    if (hanging && (!ground || m.vy < 0)) stepSwing(m, input, t, STEP);
+    else jumped = stepMotion(m, input, { ground, wall }, t, STEP);
 
     if (jumped) {
       p.squash = -0.28;
@@ -182,7 +231,13 @@ export class Arena extends Phaser.Scene {
     p.squash *= 0.93;
 
     // Stop exactly on top of a platform instead of sinking in and being pushed out.
-    let vy = m.vy;
+    let { vx, vy } = m;
+    p.swing = null;
+    if (p.hook && hanging) {
+      reel(p.hook, input, t, STEP);
+      p.swing = holdRope(x, y, m, this.anchor(p.hook), p.hook.length, STEP);
+      ({ vx, vy } = p.swing.move);
+    } else if (p.hook) this.pullCrate(p.hook, x, y, t.reelSpeed);
     if (vy > 0) {
       for (const b of BLOCKS) {
         if (b.oneWay && !p.supported.has(b)) continue;
@@ -190,7 +245,120 @@ export class Arena extends Phaser.Scene {
         vy = Math.min(vy, Math.max(0, (b.y - feet) / (STEP / 1000)));
       }
     }
-    Body.setVelocity(p.body, { x: m.vx / PER_SECOND, y: vy / PER_SECOND });
+    Body.setVelocity(p.body, { x: vx / PER_SECOND, y: vy / PER_SECOND });
+  }
+
+  /** Aims, fires and lets go of the rope. Returns what is left of the input for moving. */
+  private useGun(p: Player, index: number, input: Intent): Intent {
+    const t = settings.tunings[index];
+    const m = p.motion;
+    p.flash = Math.max(0, p.flash - STEP);
+    p.safe = Math.max(0, p.safe - STEP);
+
+    const onRope = p.hook !== null;
+    if (input.shootPressed && p.hook) this.letGo(p, t.releaseBoost);
+    const fired = stepGun(p.gun, input, onRope, t, STEP);
+    if (fired) {
+      const angle = shotAngle(p.gun, m.facing, t);
+      const { x, y } = p.body.position;
+      const volley = ++this.volleys;
+      for (const v of launch(angle, t)) {
+        this.shots.push({ ...v, owner: index, volley, x, y: y - SHOULDER, lastX: x, lastY: y - SHOULDER, flown: 0 });
+      }
+      if (t.recoil) this.push(p, -Math.cos(angle) * t.recoil, -Math.sin(angle) * t.recoil);
+    }
+    if (!p.gun.aiming) return input;
+
+    // While aiming, the direction keys point the gun instead of moving the player.
+    if (input.move) m.facing = input.move > 0 ? 1 : -1;
+    if (!m.grounded) m.fling = true;
+    return { ...input, move: (input.move * t.aimWalk) / 100, jumpHeld: m.rising, jumpPressed: false, down: false, downPressed: false };
+  }
+
+  private push(p: Player, vx: number, vy: number) {
+    p.motion.vx += vx;
+    p.motion.vy += vy;
+    p.motion.fling = true;
+  }
+
+  private letGo(p: Player, boost: number) {
+    if (p.hook?.body.isStatic && !p.motion.grounded) {
+      p.motion.vx *= 1 + boost / 100;
+      p.motion.vy *= 1 + boost / 100;
+    }
+    p.hook = p.swing = null;
+  }
+
+  private anchor(h: Hook) {
+    const turn = h.body.angle - h.angle;
+    const cos = Math.cos(turn);
+    const sin = Math.sin(turn);
+    return { x: h.body.position.x + h.x * cos - h.y * sin, y: h.body.position.y + h.x * sin + h.y * cos };
+  }
+
+  private pullCrate(h: Hook, x: number, y: number, speed: number) {
+    const end = this.anchor(h);
+    const far = Math.hypot(x - end.x, y - end.y);
+    h.length = Math.max(Math.min(h.length, 60), h.length - (speed * STEP) / 1000);
+    if (far <= h.length) return;
+    const pull = Math.min((far - h.length) / (STEP / 1000), CRATE_PULL) / PER_SECOND;
+    Body.setVelocity(h.body, { x: ((x - end.x) / far) * pull, y: ((y - end.y) / far) * pull });
+  }
+
+  private moveShots() {
+    const solids = [...this.blocks, ...this.crates.map((c) => c.body)];
+    this.shots = this.shots.filter((shot) => {
+      const t = settings.tunings[shot.owner];
+      const enemy = this.players[1 - shot.owner];
+      shot.lastX = shot.x;
+      shot.lastY = shot.y;
+      shot.vy += (t.shotDrop * STEP) / 1000;
+      // Look every few pixels, so that fast shots cannot skip over anything.
+      const dx = (shot.vx * STEP) / 1000;
+      const dy = (shot.vy * STEP) / 1000;
+      const looks = Math.ceil(Math.hypot(dx, dy) / 4);
+      for (let i = 0; i < looks; i++) {
+        const next = { x: shot.x + dx / looks, y: shot.y + dy / looks };
+        if (Query.point([enemy.body], next).length) {
+          this.hit(shot, enemy);
+          return false;
+        }
+        const body = Query.point(solids, next)[0];
+        if (body) {
+          this.attach(shot, body);
+          return false;
+        }
+        Object.assign(shot, next);
+      }
+      shot.flown += Math.hypot(dx, dy);
+      return shot.flown < t.range;
+    });
+  }
+
+  private attach(shot: Shot, body: any) {
+    const p = this.players[shot.owner];
+    if (p.hook?.volley === shot.volley) return; // one rope, even with many bullets
+    const length = Math.hypot(shot.x - p.body.position.x, shot.y - p.body.position.y);
+    p.hook = {
+      body, x: shot.x - body.position.x, y: shot.y - body.position.y, angle: body.angle,
+      volley: shot.volley, length, pull: (length * settings.tunings[shot.owner].hookPull) / 100,
+    };
+  }
+
+  private hit(shot: Shot, enemy: Player) {
+    if (enemy.safe) return;
+    const t = settings.tunings[shot.owner];
+    const speed = Math.hypot(shot.vx, shot.vy) || 1;
+    enemy.hook = enemy.swing = null;
+    this.push(enemy, (shot.vx / speed) * t.knockback, (shot.vy / speed) * t.knockback - t.knockback * 0.3);
+    enemy.flash = 120;
+    enemy.health -= t.damage;
+    if (enemy.health > 0) return;
+    this.wins[shot.owner]++;
+    this.onWins(this.wins);
+    // Come back on the side away from the other player.
+    this.spawn(1 - shot.owner, this.players[shot.owner].body.position.x < WIDTH / 2 ? 1 : 0);
+    enemy.safe = SAFE_MS;
   }
 
   private above(b: Block, x: number) {
@@ -200,9 +368,11 @@ export class Arena extends Phaser.Scene {
   /** A jump-through platform only holds players who came from above and did not press down. */
   private updateOneWays(p: Player, feet: number) {
     let mask = SOLID | CRATE | (settings.bump ? PLAYER[0] | PLAYER[1] : 0);
+    // A swing passes through them, so that it does not stop halfway.
+    const swinging = p.hook?.body.isStatic && !p.motion.grounded;
     for (const b of oneWays) {
       if (p.dropping === b && feet > b.y + 16) p.dropping = null;
-      const holds = p.dropping !== b && (feet <= b.y + 1 || (p.supported.has(b) && feet < b.y + 12));
+      const holds = p.dropping !== b && !swinging && (feet <= b.y + 1 || (p.supported.has(b) && feet < b.y + 12));
       if (holds) {
         p.supported.add(b);
         mask |= oneWayBit(b);
@@ -218,6 +388,7 @@ export class Arena extends Phaser.Scene {
       c.box.rotation = mix(c.lastAngle, c.body.angle);
     }
     this.trails.clear();
+    this.overlay.clear();
     this.players.forEach((p, i) => {
       const x = mix(p.lastX, p.body.position.x);
       const y = mix(p.lastY, p.body.position.y);
@@ -225,11 +396,47 @@ export class Arena extends Phaser.Scene {
       const tall = 1 - squash;
       p.box.setPosition(x, y + PLAYER_H / 2).setScale(1 / tall, tall);
       p.eye.setPosition(x + p.motion.facing * 7, y + PLAYER_H / 2 - PLAYER_H * 0.76 * tall);
+      p.box.setFillStyle(p.flash ? 0xffffff : COLORS[i]).setAlpha(p.safe ? 0.5 : 1);
+      this.drawGun(p, i, x, y - SHOULDER);
+      const g = this.overlay;
+      g.fillStyle(0x120c16).fillRect(x - 20, y - PLAYER_H / 2 - 16, 40, 5);
+      g.fillStyle(p.health > 30 ? 0xf4ecf2 : 0xff5a5a).fillRect(x - 20, y - PLAYER_H / 2 - 16, (40 * p.health) / HEALTH, 5);
       if (settings.trails) {
         this.trails.fillStyle(COLORS[i], 0.45);
         p.trail.forEach((d, n) => n % 4 || this.trails.fillCircle(d.x, d.y, 2.5));
       }
     });
+  }
+
+  private drawGun(p: Player, index: number, x: number, y: number) {
+    const g = this.overlay;
+    const t = settings.tunings[index];
+    let angle = p.motion.facing === 1 ? 0 : Math.PI;
+    if (p.hook) {
+      const end = this.anchor(p.hook);
+      angle = Math.atan2(end.y - y, end.x - x);
+      g.lineStyle(3, 0xf4ecf2).lineBetween(x, y, end.x, end.y);
+      g.fillStyle(COLORS[index]).fillRect(end.x - 5, end.y - 5, 10, 10);
+    } else if (p.gun.aiming) {
+      angle = shotAngle(p.gun, p.motion.facing, t);
+      g.fillStyle(0xf4ecf2, p.gun.ammo && !p.gun.cooldown ? 0.9 : 0.3);
+      // The same flight path the shot will take, one dot every 16 px.
+      for (let far = GUN_LENGTH + 10; far < t.aimGuide; far += 16) {
+        const s = far / t.shotSpeed;
+        g.fillRect(x + Math.cos(angle) * far - 1.5, y + Math.sin(angle) * far + (t.shotDrop * s * s) / 2 - 1.5, 3, 3);
+      }
+    }
+    g.lineStyle(8, 0xf4ecf2).lineBetween(x, y, x + Math.cos(angle) * GUN_LENGTH, y + Math.sin(angle) * GUN_LENGTH);
+    for (const shot of this.shots) {
+      if (shot.owner !== index) continue;
+      g.lineStyle(1.5, 0xf4ecf2, 0.5).lineBetween(x, y, shot.x, shot.y);
+      g.fillStyle(COLORS[index]).fillRect(shot.x - 4, shot.y - 4, 8, 8);
+    }
+    // Shots left, or how far the reload is
+    const top = y + SHOULDER - PLAYER_H / 2 - 9;
+    g.fillStyle(COLORS[index]);
+    if (p.gun.reload) g.fillRect(x - 20, top, 40 * (1 - p.gun.reload / Math.max(t.reloadMs, 1)), 2);
+    else g.fillRect(x - 20, top, (40 * p.gun.ammo) / t.magazine, 4);
   }
 
   /** Faint height lines above the floor, to judge jumps by. */

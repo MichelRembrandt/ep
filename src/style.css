@@ -39,5 +39,5 @@ pre { max-width: 100%; overflow-x: auto; font-size: 13px; user-select: all; }
 @media (max-width: 860px) {
   main { grid-template-columns: minmax(0, 1fr); }
   aside { height: auto; }
-  #sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); column-gap: 28px; }
+  .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); column-gap: 28px; }
 }

@@ -1,9 +1,10 @@
 import { save, settings } from './settings';
-import { GROUPS, PRESETS, type Control, type Tuning } from './tuning';
+import { CONTROLS, GUN, PRESETS, TABS, type Control, type Tuning } from './tuning';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let target: 'both' | 0 | 1 = 'both';
+const TOGGLES = ['wallJump', 'aimRemember'] as const; // per player
 const shown = () => settings.tunings[target === 1 ? 1 : 0];
 
 function change(values: Partial<Tuning>) {
@@ -16,19 +17,19 @@ function change(values: Partial<Tuning>) {
 const sliderHtml = (c: Control) => `
   <label for="${c.key}">${c.label}<output id="${c.key}-value" for="${c.key}"></output></label>
   <input type="range" id="${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" aria-describedby="${c.key}-hint">
-  <small id="${c.key}-hint">${c.hint}</small>`;
+  <small id="${c.key}-hint"${c.hint ? '' : ' hidden'}>${c.hint}</small>`;
 
 function refresh() {
   const t = shown();
   const other = settings.tunings[1];
-  for (const c of GROUPS.flatMap((g) => g.controls)) {
+  for (const c of CONTROLS) {
     $<HTMLInputElement>(c.key).value = String(t[c.key]);
     const differs = target === 'both' && t[c.key] !== other[c.key];
     $(`${c.key}-value`).textContent = differs ? `${t[c.key]} / ${other[c.key]}${c.unit}` : `${t[c.key]}${c.unit}`;
   }
-  $<HTMLInputElement>('wallJump').checked = !!t.wallJump;
+  for (const key of TOGGLES) $<HTMLInputElement>(key).checked = !!t[key];
   for (const key of ['bump', 'trails', 'squash'] as const) $<HTMLInputElement>(key).checked = settings[key];
-  const matches = (p: Tuning, q: Tuning) => (Object.keys(p) as (keyof Tuning)[]).every((k) => p[k] === q[k]);
+  const matches = (p: Partial<Tuning>, q: Tuning) => (Object.keys(p) as (keyof Tuning)[]).every((k) => p[k] === q[k]);
   document.querySelectorAll<HTMLButtonElement>('#presets button').forEach((b) => {
     const p = PRESETS[b.textContent!];
     b.ariaPressed = String(matches(p, t) && (target !== 'both' || matches(p, other)));
@@ -39,15 +40,26 @@ function refresh() {
 }
 
 export function buildPanel(onReset: () => void) {
-  $('sliders').innerHTML = GROUPS.map(
-    (g) => `<fieldset><legend>${g.title}</legend>${g.controls.map((c) => `<div>${sliderHtml(c)}</div>`).join('')}</fieldset>`,
-  ).join('');
+  for (const tab of TABS) {
+    $(`${tab.id}-sliders`).innerHTML = tab.groups
+      .map((g) => `<fieldset><legend>${g.title}</legend>${g.controls.map((c) => `<div>${sliderHtml(c)}</div>`).join('')}</fieldset>`)
+      .join('');
+  }
+  $('tabs').addEventListener('click', (e) => {
+    const open = (e.target as HTMLElement).closest('button')?.value;
+    if (!open) return;
+    for (const tab of TABS) $(tab.id).hidden = tab.id !== open;
+    document.querySelectorAll<HTMLButtonElement>('#tabs button').forEach((b) => (b.ariaPressed = String(b.value === open)));
+  });
   $('presets').innerHTML = Object.keys(PRESETS).map((n) => `<button>${n}</button>`).join('');
 
-  for (const c of GROUPS.flatMap((g) => g.controls)) {
+  for (const c of CONTROLS) {
     $(c.key).addEventListener('input', (e) => change({ [c.key]: Number((e.target as HTMLInputElement).value) }));
   }
-  $('wallJump').addEventListener('change', (e) => change({ wallJump: (e.target as HTMLInputElement).checked ? 1 : 0 }));
+  for (const key of TOGGLES) {
+    $(key).addEventListener('change', (e) => change({ [key]: (e.target as HTMLInputElement).checked ? 1 : 0 }));
+  }
+  $('reset-gun').addEventListener('click', () => change(GUN));
   for (const key of ['bump', 'trails', 'squash'] as const) {
     $(key).addEventListener('change', (e) => {
       settings[key] = (e.target as HTMLInputElement).checked;

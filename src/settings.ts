@@ -1,15 +1,15 @@
-import { GROUPS, PRESETS, type Tuning } from './tuning';
+import { CONTROLS, GUN, PRESETS, type Tuning } from './tuning';
 
 const KEY = 'ep-movement';
 
 export const settings = {
-  tunings: [{ ...PRESETS.Balanced }, { ...PRESETS.Balanced }] as [Tuning, Tuning],
+  tunings: [{ ...PRESETS.Balanced, ...GUN }, { ...PRESETS.Balanced, ...GUN }] as [Tuning, Tuning],
   bump: true, // players block each other
   trails: true,
   squash: true,
 };
 
-const limits = new Map(GROUPS.flatMap((g) => g.controls).map((c) => [c.key, c]));
+const limits = new Map(CONTROLS.map((c) => [c.key, c]));
 
 export function save() {
   try {

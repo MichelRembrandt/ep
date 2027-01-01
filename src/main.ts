@@ -16,6 +16,8 @@ arena.onJump = ({ player, height, ms }) => {
   document.getElementById(`jump-${player}`)!.textContent = `${Math.round(height)} px high, ${(ms / 1000).toFixed(2)} s`;
 };
 
+arena.onWins = (wins) => wins.forEach((n, i) => (document.getElementById(`wins-${i}`)!.textContent = String(n)));
+
 // Keys only arrive while the page has focus, so say so when it does not.
 const focus = document.getElementById('focus')!;
 const showFocus = () => (focus.hidden = document.hasFocus());

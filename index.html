@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Movement playground</title>
-<meta name="claude:search" content="A two-player platformer movement test with coloured boxes on a small arena with platforms and loose crates. Two people share one keyboard, and sliders change run speed, jump height, gravity and air control while playing. A game feel prototype or tuning sandbox.">
+<meta name="claude:search" content="A two-player platformer movement test with coloured boxes on a small arena with platforms and loose crates. Two people share one keyboard, shoot grapple hooks to swing or hurt each other, and change movement, aiming and gun sliders while playing. A game feel prototype or tuning sandbox.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head>
 <body>
@@ -11,21 +11,32 @@
   <section id="play">
     <div id="stage"><button id="focus" hidden>Click to play</button></div>
     <dl>
-      <div class="orange"><dt>Orange</dt><dd><kbd>A</kbd> <kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop or fall faster</dd><dd>Last jump: <span id="jump-0">none yet</span></dd></div>
-      <div class="blue"><dt>Blue</dt><dd><kbd>←</kbd> <kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop or fall faster</dd><dd>Last jump: <span id="jump-1">none yet</span></dd></div>
+      <div class="orange"><dt>Orange</dt><dd><kbd>A</kbd> <kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop or fall faster, hold <kbd>2</kbd> to aim</dd><dd>Wins: <b id="wins-0">0</b>. Last jump: <span id="jump-0">none yet</span></dd></div>
+      <div class="blue"><dt>Blue</dt><dd><kbd>←</kbd> <kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop or fall faster, hold <kbd>M</kbd> to aim</dd><dd>Wins: <b id="wins-1">0</b>. Last jump: <span id="jump-1">none yet</span></dd></div>
     </dl>
-    <p>Keys go by position, so on AZERTY Orange plays with ZQSD. <kbd>R</kbd> puts everything back.</p>
+    <p><b>Gun:</b> hold the aim key, tilt with up and down, turn with left and right, and let go to fire. On the rope, left and right swing, up and down climb. Tap the aim key to let go, or hold it to let go and aim again.</p>
+    <p>Keys go by position, so on AZERTY Orange plays with ZQSD and é, and Blue aims with the comma key. <kbd>R</kbd> puts everything back.</p>
   </section>
   <aside>
     <h1>Movement playground</h1>
     <div id="target" class="row" role="group" aria-label="Who the sliders change">
       <button value="both">Both</button><button value="0">Orange</button><button value="1">Blue</button>
     </div>
-    <div id="presets" class="row" role="group" aria-label="Presets"></div>
-    <div id="sliders"></div>
+    <div id="tabs" class="row" role="group" aria-label="What to tune">
+      <button value="movement" aria-pressed="true">Movement</button><button value="gun" aria-pressed="false">Grapple gun</button>
+    </div>
+    <section id="movement">
+      <div id="presets" class="row" role="group" aria-label="Movement presets"></div>
+      <div id="movement-sliders" class="sliders"></div>
+      <label><input type="checkbox" id="wallJump"> Wall slide and wall jump on</label>
+    </section>
+    <section id="gun" hidden>
+      <div id="gun-sliders" class="sliders"></div>
+      <label><input type="checkbox" id="aimRemember"> Keep the last aim angle</label>
+      <div class="row"><button id="reset-gun">Reset gun sliders</button></div>
+    </section>
     <fieldset>
       <legend>Options</legend>
-      <label><input type="checkbox" id="wallJump"> Wall slide and wall jump on</label>
       <label><input type="checkbox" id="bump"> Players block each other</label>
       <label><input type="checkbox" id="trails"> Show jump trails</label>
       <label><input type="checkbox" id="squash"> Squash and stretch</label>
