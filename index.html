@@ -3,23 +3,44 @@
 <head>
 <meta charset="utf-8">
 <title>Movement playground</title>
-<meta name="claude:search" content="A two-player soccer game with grapple hooks, made of coloured boxes on a small arena with platforms, loose crates, a ball and two goals. Two people share one keyboard, swing around, hook the ball or each other and drag the ball into the goal. Sliders tune movement, grapple and ball while playing. A physics platformer prototype.">
+<meta name="claude:search" content="A two-player soccer game with grapple hooks, made of coloured boxes on a small arena with platforms, loose crates, a ball and two goals. Two people share one keyboard, swing around, hook the ball or each other and drag the ball into the goal. A level designer draws and moves platforms, crates, goals and starts, and hidden sliders tune movement, grapple and ball. A physics platformer prototype.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head>
 <body>
 <main>
   <section id="play">
+    <header>
+      <h1>Grapple soccer</h1>
+      <button id="reset">Restart match</button><button id="open-designer">Design level</button><button id="open-settings" aria-expanded="false">Settings</button>
+    </header>
+    <div id="designer" hidden>
+      <div id="tools" class="row" role="group" aria-label="Tools">
+        <button value="select">Select</button><button value="block">Platform</button><button value="thin">Jump-through platform</button><button value="crate">Crate</button>
+      </div>
+      <div class="row">
+        <button id="undo">Undo</button><button id="redo">Redo</button><button id="duplicate">Duplicate</button><button id="delete">Delete</button><button id="mirror">Mirror left to right</button>
+      </div>
+    </div>
     <div id="stage"><button id="focus" hidden>Click to play</button></div>
+    <div id="designer-more" hidden>
+      <p id="level-message" role="status"></p>
+      <p>Pick a tool and drag to draw. With Select, drag things to move them and drag their corners to resize. The goals, the ball and both players can be moved too. Arrow keys nudge, Delete removes, and Ctrl or ⌘ with Z undoes. Your level is saved in this browser.</p>
+      <label for="level-text">Paste a copied level here to load it</label>
+      <textarea id="level-text" rows="2" spellcheck="false"></textarea>
+      <div class="row"><button id="load-level">Load pasted level</button><button id="copy-level">Copy level</button><button id="empty">Empty the level</button><button id="original">Original level</button></div>
+    </div>
+    <div id="help">
     <dl>
       <div class="orange"><dt>Orange</dt><dd><kbd>A</kbd> <kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop or fall faster, hold <kbd>2</kbd> to aim</dd><dd>Goals: <b id="goals-0">0</b>. Last jump: <span id="jump-0">none yet</span></dd></div>
       <div class="blue"><dt>Blue</dt><dd><kbd>←</kbd> <kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop or fall faster, hold <kbd>M</kbd> to aim</dd><dd>Goals: <b id="goals-1">0</b>. Last jump: <span id="jump-1">none yet</span></dd></div>
     </dl>
     <p><b>Goal:</b> get the ball into the goal on the other side. Orange scores on the right, Blue on the left.</p>
-    <p><b>Grapple:</b> hold the aim key, tilt with up and down, turn with left and right, and let go to fire. The hook holds on to walls, the ball, crates and the other player, and pulls. While you hang, left and right swing, up and down change the rope. Tap the aim key to let go, or hold it to let go and aim again.</p>
+    <p><b>Grapple:</b> hold the aim key, tilt with up and down, turn with left and right, and let go to fire. The hook holds on to walls, the ball, crates and the other player, and pulls. It flies through the light jump-through platforms. While you hang, left and right swing, up and down change the rope. Tap the aim key to let go, or hold it to let go and aim again.</p>
     <p>Keys go by position, so on AZERTY Orange plays with ZQSD and é, and Blue aims with the comma key. <kbd>R</kbd> restarts the match.</p>
+    </div>
   </section>
-  <aside>
-    <h1>Movement playground</h1>
+  <aside hidden>
+    <h2>Settings</h2>
     <div id="target" class="row" role="group" aria-label="Who the sliders change">
       <button value="both">Both</button><button value="0">Orange</button><button value="1">Blue</button>
     </div>
@@ -46,7 +67,7 @@
       <label><input type="checkbox" id="trails"> Show jump trails</label>
       <label><input type="checkbox" id="squash"> Squash and stretch</label>
     </fieldset>
-    <div class="row"><button id="copy">Copy settings</button><button id="reset">Restart match</button></div>
+    <div class="row"><button id="copy">Copy settings</button></div>
     <pre id="export" hidden></pre>
   </aside>
 </main>
