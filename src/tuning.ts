@@ -138,7 +138,7 @@ export const BALL_CONTROLS: BallControl[] = [
   { key: 'topSpeed', label: 'Top ball speed', hint: '', min: 400, max: 2600, step: 50, unit: ' px/s' },
 ];
 
-export const BALL: BallTuning = { size: 44, weight: 30, bounce: 60, gravity: 1600, roll: 10, airDrag: 15, topSpeed: 2000 };
+export const BALL: BallTuning = { size: 44, weight: 30, bounce: 95, gravity: 1600, roll: 10, airDrag: 15, topSpeed: 2000 };
 
 const GUN_GROUPS: Group[] = [
   {
@@ -202,9 +202,9 @@ export const TABS: { id: string; groups: Group[] }[] = [
 ];
 export const CONTROLS = TABS.flatMap((t) => t.groups).flatMap((g) => g.controls);
 
-// Michel's playtest settings, 2027-01-01, with a rope that pulls like the one in Liero.
+// Michel's latest playtest settings, 2027-01-01, with a rope that pulls like the one in Liero.
 export const GUN: GunTuning = {
-  aimSpeed: 400, aimRampMs: 70, aimStart: 0, aimSnap: 0, aimWalk: 0, aimGuide: 160, aimRemember: 0,
+  aimSpeed: 570, aimRampMs: 40, aimStart: 0, aimSnap: 0, aimWalk: 0, aimGuide: 160, aimRemember: 0,
   shotSpeed: 4000, shotDrop: 600, hooks: 1, hookSize: 10, spread: 0, range: 1400,
   magazine: 0, fireDelayMs: 200, reloadMs: 800, knockback: 0, recoil: 60,
   ropePull: 6500, ropeLength: 90, ropeLife: 3, ropeBounce: 60, ropeGrip: 10,
