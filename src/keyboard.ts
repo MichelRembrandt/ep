@@ -16,8 +16,18 @@ const pressed = new Set<string>();
 // The most recent direction wins when both are held.
 const lastDirection: string[] = ['', ''];
 
+let playing = true;
+
+/** The level designer needs the same keys for itself. */
+export function setPlaying(on: boolean) {
+  playing = on;
+  held.clear();
+  pressed.clear();
+}
+
 export function listen(onReset: () => void) {
   addEventListener('keydown', (e) => {
+    if (!playing || e.target instanceof HTMLTextAreaElement) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // Someone adjusting a slider with the keyboard keeps their arrow keys.
     if (e.code.startsWith('Arrow') && (e.target as Element).matches?.('input:focus-visible')) return;

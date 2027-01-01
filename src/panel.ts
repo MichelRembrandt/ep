@@ -109,6 +109,9 @@ export function buildPanel(onReset: () => void) {
     setTimeout(() => (button.textContent = 'Copy settings'), 2000);
   });
   // Dragging a slider must not leave it holding the arrow keys.
-  addEventListener('pointerup', () => (document.activeElement as HTMLElement | null)?.blur());
+  addEventListener('pointerup', () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !(active instanceof HTMLTextAreaElement)) active.blur();
+  });
   refresh();
 }

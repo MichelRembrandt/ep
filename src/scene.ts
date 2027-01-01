@@ -1,14 +1,12 @@
 import * as Phaser from 'phaser';
 import { changeLength, hangGravity, launch, newGun, ropeTension, shotAngle, stepGun, stepSwing, type Gun } from './gun';
 import { readIntent } from './keyboard';
-import { BLOCKS, CRATES, GOALS, HEIGHT, KICKOFF, SPAWNS, WIDTH, type Block } from './level';
+import { HEIGHT, level, PLAYER_H, PLAYER_W, surfaces, WIDTH, type Block } from './level';
 import { newMotion, stepMotion, type Intent, type Motion } from './movement';
 import { settings } from './settings';
 
 const STEP = 1000 / 120; // ms. Physics always advances in equal steps.
 const PER_SECOND = 60; // Matter measures velocity in px per 1/60 s
-const PLAYER_W = 30;
-const PLAYER_H = 56;
 const COLORS = [0xff9a3c, 0x45d0df];
 const TRAIL_DOTS = 160;
 const SHOULDER = 10; // px above the player's centre
@@ -59,9 +57,6 @@ interface Shot extends Velocity { owner: number; volley: number; x: number; y: n
 
 export interface JumpReport { player: number; height: number; ms: number }
 
-const oneWays = BLOCKS.filter((b) => b.oneWay);
-const oneWayBit = (b: Block) => 1 << (5 + oneWays.indexOf(b));
-
 export class Arena extends Phaser.Scene {
   players: Player[] = [];
   crates: Crate[] = [];
@@ -75,34 +70,23 @@ export class Arena extends Phaser.Scene {
   shots: Shot[] = [];
   private volleys = 0;
   private overlay!: Phaser.GameObjects.Graphics;
+  /** The designer draws its handles on this. */
+  sketch!: Phaser.GameObjects.Graphics;
+  editing = false; // everything stands still in the designer
   private blocks: any[] = [];
+  private surfaces: Block[] = [];
+  private oneWays: Block[] = [];
+  private scenery!: Phaser.GameObjects.Graphics;
   private trails!: Phaser.GameObjects.Graphics;
   private behind = 0;
 
   create() {
     this.drawRuler();
-    this.drawGoals();
-    for (const b of BLOCKS) {
-      const body = this.matter.add.rectangle(b.x + b.w / 2, b.y + b.h / 2, b.w, b.h, {
-        isStatic: true,
-        friction: 0.6,
-        collisionFilter: { category: b.oneWay ? oneWayBit(b) : SOLID, mask: -1, group: 0 },
-      });
-      this.blocks.push(body);
-      this.add.rectangle(b.x, b.y, b.w, b.h, b.oneWay ? 0x9a86a8 : 0x5d4a66).setOrigin(0);
-    }
+    this.scenery = this.add.graphics().setDepth(-2);
     this.trails = this.add.graphics();
+    this.buildLevel();
 
-    for (const c of CRATES) {
-      const body = this.matter.add.rectangle(c.x, c.y, c.size, c.size, {
-        density: 0.00015, friction: 0.35, restitution: 0.05,
-        collisionFilter: { category: CRATE, mask: -1, group: 0 },
-      });
-      const box = this.add.rectangle(c.x, c.y, c.size, c.size, 0xa9835a).setStrokeStyle(3, 0x7d5d3c);
-      this.crates.push({ body, box, lastX: c.x, lastY: c.y, lastAngle: 0 });
-    }
-
-    SPAWNS.forEach((s, i) => {
+    level.spawns.forEach((s, i) => {
       const body = this.matter.add.rectangle(s.x, s.y, PLAYER_W, PLAYER_H, {
         inertia: Infinity, friction: 0, frictionStatic: 0, frictionAir: 0, restitution: 0,
         collisionFilter: { category: PLAYER[i], mask: -1, group: 0 },
@@ -122,7 +106,45 @@ export class Arena extends Phaser.Scene {
     this.disc = this.add.graphics();
     this.makeBall();
     this.banner = this.add.text(WIDTH / 2, 62, '', { fontSize: '40px', fontStyle: 'bold', color: '#f4ecf2' }).setOrigin(0.5).setResolution(2);
+    this.sketch = this.add.graphics();
     this.showScore();
+  }
+
+  /** Call this after the level changed. It also restarts the match. */
+  rebuild() {
+    this.buildLevel();
+    this.reset();
+  }
+
+  private oneWayBit(b: Block) {
+    return 1 << (5 + this.oneWays.indexOf(b));
+  }
+
+  private buildLevel() {
+    for (const body of [...this.blocks, ...this.crates.map((c) => c.body)]) this.matter.world.remove(body);
+    for (const c of this.crates) c.box.destroy();
+    this.surfaces = surfaces();
+    this.oneWays = this.surfaces.filter((b) => b.oneWay);
+
+    this.scenery.clear();
+    this.drawGoals(this.scenery);
+    this.blocks = this.surfaces.map((b) => {
+      this.scenery.fillStyle(b.oneWay ? 0x9a86a8 : 0x5d4a66).fillRect(b.x, b.y, b.w, b.h);
+      return this.matter.add.rectangle(b.x + b.w / 2, b.y + b.h / 2, b.w, b.h, {
+        isStatic: true,
+        friction: 0.6,
+        collisionFilter: { category: b.oneWay ? this.oneWayBit(b) : SOLID, mask: -1, group: 0 },
+      });
+    });
+    this.crates = level.crates.map((c) => {
+      const body = this.matter.add.rectangle(c.x, c.y, c.size, c.size, {
+        density: 0.00015, friction: 0.35, restitution: 0.05,
+        collisionFilter: { category: CRATE, mask: -1, group: 0 },
+      });
+      const box = this.add.rectangle(c.x, c.y, c.size, c.size, 0xa9835a).setStrokeStyle(3, 0x7d5d3c);
+      box.setDepth(-1); // behind the players, also when it was added later
+      return { body, box, lastX: c.x, lastY: c.y, lastAngle: 0 };
+    });
   }
 
   reset() {
@@ -134,11 +156,11 @@ export class Arena extends Phaser.Scene {
     this.cheer = 0;
     this.showScore();
     this.players.forEach((_, i) => this.spawn(i));
-    this.place(this.ball, KICKOFF.x, KICKOFF.y);
+    this.place(this.ball, level.ball.x, level.ball.y);
     Body.setAngularVelocity(this.ball.body, 0);
     this.shots = [];
     this.crates.forEach((c, i) => {
-      this.place(c, CRATES[i].x, CRATES[i].y);
+      this.place(c, level.crates[i].x, level.crates[i].y);
       Body.setAngle(c.body, 0);
       Body.setAngularVelocity(c.body, 0);
       c.lastAngle = 0;
@@ -152,7 +174,7 @@ export class Arena extends Phaser.Scene {
 
   /** Also runs when the size slider moves, because a body cannot change its radius cleanly. */
   private makeBall() {
-    const { x, y } = this.ball ? this.ball.body.position : KICKOFF;
+    const { x, y } = this.ball ? this.ball.body.position : level.ball;
     if (this.ball) this.matter.world.remove(this.ball.body);
     const body = this.matter.add.circle(x, y, settings.ball.size / 2, {
       frictionStatic: 0, collisionFilter: { category: BALL, mask: -1, group: 0 },
@@ -171,7 +193,7 @@ export class Arena extends Phaser.Scene {
 
   private spawn(index: number) {
     const p = this.players[index];
-    this.place(p, SPAWNS[index].x, SPAWNS[index].y);
+    this.place(p, level.spawns[index].x, level.spawns[index].y);
     p.motion = newMotion(index ? -1 : 1);
     p.gun = newGun(settings.tunings[index]);
     p.supported.clear();
@@ -182,6 +204,10 @@ export class Arena extends Phaser.Scene {
 
   update(_time: number, delta: number) {
     // After a hiccup, or a hidden tab, skip time instead of racing to catch up.
+    if (this.editing) {
+      this.behind = 0;
+      return this.draw(1);
+    }
     this.behind += Math.min(delta, 100);
     while (this.behind >= STEP) {
       this.behind -= STEP;
@@ -209,8 +235,8 @@ export class Arena extends Phaser.Scene {
     }
     const lost = ({ body: { position: p } }: Mover) => p.x < -60 || p.x > WIDTH + 60 || p.y < -60 || p.y > HEIGHT + 60;
     this.players.forEach((p, i) => lost(p) && this.spawn(i));
-    this.crates.forEach((c, i) => lost(c) && this.place(c, CRATES[i].x, CRATES[i].y));
-    if (lost(this.ball)) this.place(this.ball, KICKOFF.x, KICKOFF.y);
+    this.crates.forEach((c, i) => lost(c) && this.place(c, level.crates[i].x, level.crates[i].y));
+    if (lost(this.ball)) this.place(this.ball, level.ball.x, level.ball.y);
     this.checkGoal();
   }
 
@@ -233,7 +259,7 @@ export class Arena extends Phaser.Scene {
     const low = body.position.y + b.size / 2;
     const roped = this.players.some((p) => p.hook?.body === body);
     let mask = SOLID | CRATE | PLAYER[0] | PLAYER[1];
-    for (const o of oneWays) if (!roped && low <= o.y + (body.velocity.y >= 0 ? 8 : 1)) mask |= oneWayBit(o);
+    for (const o of this.oneWays) if (!roped && low <= o.y + (body.velocity.y >= 0 ? 8 : 1)) mask |= this.oneWayBit(o);
     body.collisionFilter.mask = mask;
   }
 
@@ -282,7 +308,7 @@ export class Arena extends Phaser.Scene {
       return;
     }
     const { x, y } = this.ball.body.position;
-    const side = GOALS.findIndex((g) => x > g.x && x < g.x + g.w && y > g.y && y < g.y + g.h);
+    const side = level.goals.findIndex((g) => x > g.x && x < g.x + g.w && y > g.y && y < g.y + g.h);
     if (side < 0) return;
     const scorer = 1 - side;
     this.goals[scorer]++;
@@ -350,7 +376,7 @@ export class Arena extends Phaser.Scene {
     // Stop exactly on top of a platform instead of sinking in and being pushed out.
     let { vy } = m;
     if (vy > 0) {
-      for (const b of BLOCKS) {
+      for (const b of this.surfaces) {
         if (b.oneWay && !p.supported.has(b)) continue;
         if (!this.above(b, x) || feet > b.y + 1) continue;
         const room = Math.max(0, (b.y - feet) / (STEP / 1000));
@@ -466,12 +492,12 @@ export class Arena extends Phaser.Scene {
     let mask = SOLID | CRATE | BALL | (settings.bump ? PLAYER[0] | PLAYER[1] : 0);
     // A swing passes through them, so that it does not stop halfway.
     const swinging = p.hook?.body.isStatic && !p.motion.grounded;
-    for (const b of oneWays) {
+    for (const b of this.oneWays) {
       if (p.dropping === b && feet > b.y + 16) p.dropping = null;
       const holds = p.dropping !== b && !swinging && (feet <= b.y + 1 || (p.supported.has(b) && feet < b.y + 12));
       if (holds) {
         p.supported.add(b);
-        mask |= oneWayBit(b);
+        mask |= this.oneWayBit(b);
       } else p.supported.delete(b);
     }
     p.body.collisionFilter.mask = mask;
@@ -544,9 +570,8 @@ export class Arena extends Phaser.Scene {
     else g.fillRect(x - 20, top, (40 * p.gun.ammo) / t.magazine, 4);
   }
 
-  private drawGoals() {
-    const g = this.add.graphics();
-    GOALS.forEach(({ x, y, w, h }, i) => {
+  private drawGoals(g: Phaser.GameObjects.Graphics) {
+    level.goals.forEach(({ x, y, w, h }, i) => {
       g.fillStyle(COLORS[i], 0.25).fillRect(x, y, w, h);
       g.lineStyle(1, 0xf4ecf2, 0.25);
       for (let d = 14; d < w; d += 14) g.lineBetween(x + d, y, x + d, y + h);
@@ -557,7 +582,7 @@ export class Arena extends Phaser.Scene {
 
   /** Faint height lines above the floor, to judge jumps by. */
   private drawRuler() {
-    const g = this.add.graphics().lineStyle(1, 0xffffff, 0.07);
+    const g = this.add.graphics().lineStyle(1, 0xffffff, 0.07).setDepth(-3);
     for (let h = 100; h <= 600; h += 100) {
       g.lineBetween(20, 680 - h, WIDTH - 20, 680 - h);
       this.add.text(900, 680 - h, `${h} px`, { fontSize: '13px', color: '#a894b3' }).setOrigin(0.5, 1).setResolution(2);
