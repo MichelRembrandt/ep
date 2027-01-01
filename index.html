@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Movement playground</title>
+<meta name="claude:search" content="A two-player soccer game with grapple hooks, made of coloured boxes on a small arena with platforms, loose crates, a ball and two goals. Two people share one keyboard, swing around, hook the ball or each other and drag the ball into the goal. Sliders tune movement, grapple and ball while playing. A physics platformer prototype.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<main>
+  <section id="play">
+    <div id="stage"><button id="focus" hidden>Click to play</button></div>
+    <dl>
+      <div class="orange"><dt>Orange</dt><dd><kbd>A</kbd> <kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop or fall faster, hold <kbd>2</kbd> to aim</dd><dd>Goals: <b id="goals-0">0</b>. Last jump: <span id="jump-0">none yet</span></dd></div>
+      <div class="blue"><dt>Blue</dt><dd><kbd>←</kbd> <kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop or fall faster, hold <kbd>M</kbd> to aim</dd><dd>Goals: <b id="goals-1">0</b>. Last jump: <span id="jump-1">none yet</span></dd></div>
+    </dl>
+    <p><b>Goal:</b> get the ball into the goal on the other side. Orange scores on the right, Blue on the left.</p>
+    <p><b>Grapple:</b> hold the aim key, tilt with up and down, turn with left and right, and let go to fire. The hook holds on to walls, the ball, crates and the other player, and pulls. While you hang, left and right swing, up and down change the rope. Tap the aim key to let go, or hold it to let go and aim again.</p>
+    <p>Keys go by position, so on AZERTY Orange plays with ZQSD and é, and Blue aims with the comma key. <kbd>R</kbd> restarts the match.</p>
+  </section>
+  <aside>
+    <h1>Movement playground</h1>
+    <div id="target" class="row" role="group" aria-label="Who the sliders change">
+      <button value="both">Both</button><button value="0">Orange</button><button value="1">Blue</button>
+    </div>
+    <div id="tabs" class="row" role="group" aria-label="What to tune">
+      <button value="movement" aria-pressed="true">Movement</button><button value="gun" aria-pressed="false">Grapple</button><button value="ball" aria-pressed="false">Ball</button>
+    </div>
+    <section id="movement">
+      <div id="presets" class="row" role="group" aria-label="Movement presets"></div>
+      <div id="movement-sliders" class="sliders"></div>
+      <label><input type="checkbox" id="wallJump"> Wall slide and wall jump on</label>
+    </section>
+    <section id="gun" hidden>
+      <div id="gun-sliders" class="sliders"></div>
+      <label><input type="checkbox" id="aimRemember"> Keep the last aim angle</label>
+      <div class="row"><button id="reset-gun">Reset grapple sliders</button></div>
+    </section>
+    <section id="ball" hidden>
+      <div id="ball-sliders" class="sliders"></div>
+      <div class="row"><button id="reset-ball">Reset ball sliders</button></div>
+    </section>
+    <fieldset>
+      <legend>Options</legend>
+      <label><input type="checkbox" id="bump"> Players block each other</label>
+      <label><input type="checkbox" id="trails"> Show jump trails</label>
+      <label><input type="checkbox" id="squash"> Squash and stretch</label>
+    </fieldset>
+    <div class="row"><button id="copy">Copy settings</button><button id="reset">Restart match</button></div>
+    <pre id="export" hidden></pre>
+  </aside>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+import { BALL, BALL_CONTROLS, CONTROLS, PRESETS, type Tuning } from './tuning';
+
+const KEY = 'ep-movement';
+const VERSION = 2; // 2: soccer, with a rope that pulls
+
+export const settings = {
+  version: VERSION,
+  tunings: [{ ...PRESETS.Ours }, { ...PRESETS.Ours }] as [Tuning, Tuning],
+  ball: { ...BALL },
+  bump: true, // players block each other
+  trails: true,
+  squash: true,
+};
+
+// These meant something else before version 2, so an older save does not bring them back.
+const CHANGED = new Set(['knockback', 'magazine', 'swingPush', 'swingDrag']);
+
+/** Copies every saved number that still exists and is within its slider's limits. */
+function restore(into: object, saved: any, controls: { key: string; min: number; max: number }[], skip?: Set<string>) {
+  const values = into as Record<string, number>;
+  for (const key of Object.keys(values)) {
+    const value = saved?.[key];
+    const { min, max } = controls.find((c) => c.key === key) ?? { min: 0, max: 1 };
+    if (!skip?.has(key) && typeof value === 'number' && value >= min && value <= max) values[key] = value;
+  }
+}
+
+export function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(settings));
+  } catch {
+    // Private windows can refuse storage. The game works without it.
+  }
+}
+
+export function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    settings.tunings.forEach((t, i) => restore(t, saved.tunings?.[i], CONTROLS, saved.version === VERSION ? undefined : CHANGED));
+    restore(settings.ball, saved.ball, BALL_CONTROLS);
+    for (const key of ['bump', 'trails', 'squash'] as const) {
+      if (typeof saved[key] === 'boolean') settings[key] = saved[key];
+    }
+  } catch {
+    // Unreadable settings: keep the defaults.
+  }
+}

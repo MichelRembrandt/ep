@@ -2,7 +2,7 @@
 id: doc-1
 title: Tech stack
 created_date: '2027-01-01T13:12:21Z'
-updated_date: '2027-01-01T13:22:10Z'
+updated_date: '2027-01-01T13:29:53Z'
 ---
 ep is a 1v1 2D platformer for two players on one computer. It runs in the browser, so players only need to open a link.
 
@@ -39,7 +39,7 @@ Vite 8.4.6 needs Node.js 20.19 or later in the 20 series, or 22.12 or later. Onl
 
 ## Setup notes
 
-- Set Vite's `base` to `/ep/`, because the site is served from a subfolder. Otherwise the published page won't find its files.
+- Vite's `base` is `./`, so the built page finds its files in the `/ep/` subfolder and anywhere else.
 - In the repository's **Settings → Pages**, set the source to **GitHub Actions**. Pages is not turned on yet.
 - The game's address will be `https://michelrembrandt.github.io/ep/`, unless a custom domain is set.
 - Run `tsc --noEmit` as a separate check, because Vite does not check types.
