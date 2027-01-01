@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Movement playground</title>
+<meta name="claude:search" content="A two-player platformer movement test with coloured boxes on a small arena with platforms and loose crates. Two people share one keyboard, and sliders change run speed, jump height, gravity and air control while playing. A game feel prototype or tuning sandbox.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<main>
+  <section id="play">
+    <div id="stage"><button id="focus" hidden>Click to play</button></div>
+    <dl>
+      <div class="orange"><dt>Orange</dt><dd><kbd>A</kbd> <kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop or fall faster</dd><dd>Last jump: <span id="jump-0">none yet</span></dd></div>
+      <div class="blue"><dt>Blue</dt><dd><kbd>←</kbd> <kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop or fall faster</dd><dd>Last jump: <span id="jump-1">none yet</span></dd></div>
+    </dl>
+    <p>Keys go by position, so on AZERTY Orange plays with ZQSD. <kbd>R</kbd> puts everything back.</p>
+  </section>
+  <aside>
+    <h1>Movement playground</h1>
+    <div id="target" class="row" role="group" aria-label="Who the sliders change">
+      <button value="both">Both</button><button value="0">Orange</button><button value="1">Blue</button>
+    </div>
+    <div id="presets" class="row" role="group" aria-label="Presets"></div>
+    <div id="sliders"></div>
+    <fieldset>
+      <legend>Options</legend>
+      <label><input type="checkbox" id="wallJump"> Wall slide and wall jump</label>
+      <label><input type="checkbox" id="bump"> Players block each other</label>
+      <label><input type="checkbox" id="trails"> Show jump trails</label>
+      <label><input type="checkbox" id="squash"> Squash and stretch</label>
+    </fieldset>
+    <div class="row"><button id="copy">Copy settings</button><button id="reset">Reset positions</button></div>
+    <pre id="export" hidden></pre>
+  </aside>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
