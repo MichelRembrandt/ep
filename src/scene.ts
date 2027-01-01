@@ -14,6 +14,7 @@ const TRAIL_DOTS = 160;
 const SHOULDER = 10; // px above the player's centre
 const GUN_LENGTH = 26;
 const TOP_SPEED = 2400; // px/s, fast enough and still safe from passing through walls
+const ROPE_WARNING_MS = 700; // blinks this long before it lets go
 const CHEER_MS = 1400; // between a goal and the next kickoff
 
 // Collision categories. Each jump-through platform also gets its own, from bit 5 up.
@@ -52,7 +53,7 @@ interface Player extends Crate {
 interface Velocity { vx: number; vy: number }
 
 /** A rope's far end, fixed to a point on a body so that it follows whatever it hit. */
-interface Hook { length: number; body: any; x: number; y: number; angle: number; volley: number }
+interface Hook { length: number; age: number; body: any; x: number; y: number; angle: number; volley: number }
 
 interface Shot extends Velocity { owner: number; volley: number; x: number; y: number; lastX: number; lastY: number; flown: number }
 
@@ -365,6 +366,10 @@ export class Arena extends Phaser.Scene {
   private useGun(p: Player, index: number, input: Intent): Intent {
     const t = settings.tunings[index];
     const m = p.motion;
+    if (p.hook) {
+      p.hook.age += STEP;
+      if (t.ropeLife && p.hook.age >= t.ropeLife * 1000) this.letGo(p, 0);
+    }
     const onRope = p.hook !== null;
     if (input.shootPressed && p.hook) this.letGo(p, t.releaseBoost);
     const fired = stepGun(p.gun, input, onRope, t, STEP);
@@ -448,7 +453,7 @@ export class Arena extends Phaser.Scene {
     if (p.hook?.volley === shot.volley) return; // one rope, even with many bullets
     p.hook = {
       body, x: shot.x - body.position.x, y: shot.y - body.position.y, angle: body.angle,
-      volley: shot.volley, length: settings.tunings[shot.owner].ropeLength,
+      volley: shot.volley, age: 0, length: settings.tunings[shot.owner].ropeLength,
     };
   }
 
@@ -512,7 +517,9 @@ export class Arena extends Phaser.Scene {
     if (p.hook) {
       const end = this.anchor(p.hook);
       angle = Math.atan2(end.y - y, end.x - x);
-      g.lineStyle(3, 0xf4ecf2).lineBetween(x, y, end.x, end.y);
+      const left = t.ropeLife ? t.ropeLife * 1000 - p.hook.age : Infinity;
+      const blink = left < ROPE_WARNING_MS && Math.floor(left / 90) % 2 === 0;
+      g.lineStyle(3, blink ? 0xff5a5a : 0xf4ecf2).lineBetween(x, y, end.x, end.y);
       g.fillStyle(COLORS[index]).fillRect(end.x - 5, end.y - 5, 10, 10);
     } else if (p.gun.aiming) {
       angle = shotAngle(p.gun, p.motion.facing, t);

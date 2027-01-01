@@ -43,6 +43,7 @@ export interface GunTuning {
   recoil: number; // px/s
   ropePull: number; // px/s², the same at any distance
   ropeLength: number; // px, the rope pulls until it is this short
+  ropeLife: number; // s until it lets go by itself, 0 is never
   ropeBounce: number; // % of outward speed the rope gives back
   ropeGrip: number; // % of normal control while a rope drags the player
   swingPush: number; // px/s²
@@ -177,6 +178,7 @@ const GUN_GROUPS: Group[] = [
     controls: [
       { key: 'ropePull', label: 'Rope pull', hint: 'How hard the rope drags both ends together', min: 0, max: 20000, step: 100, unit: ' px/s²' },
       { key: 'ropeLength', label: 'Rope length', hint: 'It pulls until you are this close', min: 20, max: 600, step: 10, unit: ' px' },
+      { key: 'ropeLife', label: 'Rope lifetime', hint: 'Then it lets go by itself. 0 holds forever', min: 0, max: 10, step: 0.1, unit: ' s' },
       { key: 'ropeBounce', label: 'Rope bounce', hint: 'High is a bungee, low settles quickly', min: 0, max: 100, step: 5, unit: '%' },
       { key: 'ropeGrip', label: 'Grip while dragged', hint: 'How well a player can run against a rope', min: 0, max: 100, step: 1, unit: '%' },
     ],
@@ -205,7 +207,7 @@ export const GUN: GunTuning = {
   aimSpeed: 400, aimRampMs: 70, aimStart: 0, aimSnap: 0, aimWalk: 0, aimGuide: 160, aimRemember: 0,
   shotSpeed: 4000, shotDrop: 600, hooks: 1, hookSize: 10, spread: 0, range: 1400,
   magazine: 0, fireDelayMs: 200, reloadMs: 800, knockback: 0, recoil: 60,
-  ropePull: 6500, ropeLength: 90, ropeBounce: 60, ropeGrip: 10,
+  ropePull: 6500, ropeLength: 90, ropeLife: 3, ropeBounce: 60, ropeGrip: 10,
   swingPush: 2200, ropeGravity: 0.8, swingDrag: 30, reelSpeed: 380, releaseBoost: 15, flingKeep: 90,
 };
 
