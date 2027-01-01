@@ -1,27 +1,37 @@
-import { BALL, BALL_CONTROLS, CONTROLS, PRESETS, type Tuning } from './tuning';
+import { BALL, BALL_CONTROLS, BUILD, BUILD_CONTROLS, CONTROLS, PRESETS, type Tuning } from './tuning';
 
 const KEY = 'ep-movement';
-const VERSION = 2; // 2: soccer, with a rope that pulls
+const VERSION = 3; // 2: soccer, with a rope that pulls. 3: slower running, less bounce
 
 export const settings = {
   version: VERSION,
   tunings: [{ ...PRESETS.Ours }, { ...PRESETS.Ours }] as [Tuning, Tuning],
   ball: { ...BALL },
+  build: { ...BUILD },
+  building: true, // players place objects during the match
+  mirrorAfter: false, // also mirror what is placed after a goal
   bump: true, // players block each other
   trails: true,
   squash: true,
 };
 
+export const SWITCHES = ['bump', 'trails', 'squash', 'building', 'mirrorAfter'] as const;
+
 // These meant something else before version 2, so an older save does not bring them back.
 const CHANGED = new Set(['knockback', 'magazine', 'swingPush', 'swingDrag']);
 
+// Defaults that version 3 replaced. Someone who never moved these sliders gets the new values.
+const REPLACED: Record<string, number> = { runSpeed: 790, bounce: 95 };
+
 /** Copies every saved number that still exists and is within its slider's limits. */
-function restore(into: object, saved: any, controls: { key: string; min: number; max: number }[], skip?: Set<string>) {
+function restore(into: object, saved: any, controls: { key: string; min: number; max: number }[], version: number) {
   const values = into as Record<string, number>;
   for (const key of Object.keys(values)) {
     const value = saved?.[key];
     const { min, max } = controls.find((c) => c.key === key) ?? { min: 0, max: 1 };
-    if (!skip?.has(key) && typeof value === 'number' && value >= min && value <= max) values[key] = value;
+    if (version < 2 && CHANGED.has(key)) continue;
+    if (version < 3 && REPLACED[key] === value) continue;
+    if (typeof value === 'number' && value >= min && value <= max) values[key] = value;
   }
 }
 
@@ -36,9 +46,11 @@ export function save() {
 export function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    settings.tunings.forEach((t, i) => restore(t, saved.tunings?.[i], CONTROLS, saved.version === VERSION ? undefined : CHANGED));
-    restore(settings.ball, saved.ball, BALL_CONTROLS);
-    for (const key of ['bump', 'trails', 'squash'] as const) {
+    const version = saved.version ?? 1;
+    settings.tunings.forEach((t, i) => restore(t, saved.tunings?.[i], CONTROLS, version));
+    restore(settings.ball, saved.ball, BALL_CONTROLS, version);
+    restore(settings.build, saved.build, BUILD_CONTROLS, version);
+    for (const key of SWITCHES) {
       if (typeof saved[key] === 'boolean') settings[key] = saved[key];
     }
   } catch {

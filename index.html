@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Movement playground</title>
-<meta name="claude:search" content="A two-player soccer game with grapple hooks, made of coloured boxes on a small arena with platforms, loose crates, a ball and two goals. Two people share one keyboard, swing around, hook the ball or each other and drag the ball into the goal. A level designer draws and moves platforms, crates, goals and starts, and hidden sliders tune movement, grapple and ball. A physics platformer prototype.">
+<meta name="claude:search" content="A two-player soccer game with grapple hooks, made of coloured boxes on a small arena with platforms, loose crates, a ball and two goals. Two people share one keyboard, swing around, hook the ball or each other and drag the ball into the goal. Players also place random platforms and crates during the match. A level designer draws and moves platforms, crates, goals and starts, and hidden sliders tune movement, grapple and ball. A physics platformer prototype.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head>
 <body>
@@ -15,27 +15,31 @@
     </header>
     <div id="designer" hidden>
       <div id="tools" class="row" role="group" aria-label="Tools">
-        <button value="select">Select</button><button value="block">Platform</button><button value="thin">Jump-through platform</button><button value="crate">Crate</button>
+        <button value="select">Select</button><button value="block">Platform</button><button value="thin">Jump-through platform</button><button value="crate">Crate</button><button value="hanging">Hanging crate</button>
       </div>
       <div class="row">
         <button id="undo">Undo</button><button id="redo">Redo</button><button id="duplicate">Duplicate</button><button id="delete">Delete</button><button id="mirror">Mirror left to right</button>
+      </div>
+      <div id="sizes" class="row" role="group" aria-label="Level size">
+        <button value="small">Small</button><button value="medium">Medium</button><button value="large">Large</button>
       </div>
     </div>
     <div id="stage"><button id="focus" hidden>Click to play</button></div>
     <div id="designer-more" hidden>
       <p id="level-message" role="status"></p>
-      <p>Pick a tool and drag to draw. With Select, drag things to move them and drag their corners to resize. The goals, the ball and both players can be moved too. Arrow keys nudge, Delete removes, and Ctrl or ⌘ with Z undoes. Your level is saved in this browser.</p>
+      <p>Pick a tool and drag to draw. Hanging crates get a rope to whatever is right above them. With Select, drag things to move them and drag their corners to resize. The goals, the ball and both players can be moved too, and the goals always mirror each other. Small, Medium and Large change the level size and stretch what is in it. Arrow keys nudge, Delete removes, and Ctrl or ⌘ with Z undoes. Your level is saved in this browser.</p>
       <label for="level-text">Paste a copied level here to load it</label>
       <textarea id="level-text" rows="2" spellcheck="false"></textarea>
       <div class="row"><button id="load-level">Load pasted level</button><button id="copy-level">Copy level</button><button id="empty">Empty the level</button><button id="original">Original level</button></div>
     </div>
     <div id="help">
     <dl>
-      <div class="orange"><dt>Orange</dt><dd><kbd>A</kbd> <kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop or fall faster, hold <kbd>2</kbd> to aim</dd><dd>Goals: <b id="goals-0">0</b>. Last jump: <span id="jump-0">none yet</span></dd></div>
-      <div class="blue"><dt>Blue</dt><dd><kbd>←</kbd> <kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop or fall faster, hold <kbd>M</kbd> to aim</dd><dd>Goals: <b id="goals-1">0</b>. Last jump: <span id="jump-1">none yet</span></dd></div>
+      <div class="orange"><dt>Orange</dt><dd><kbd>A</kbd> <kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop through thin platforms, hold <kbd>2</kbd> to aim</dd><dd>Goals: <b id="goals-0">0</b>. Last jump: <span id="jump-0">none yet</span></dd></div>
+      <div class="blue"><dt>Blue</dt><dd><kbd>←</kbd> <kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop through thin platforms, hold <kbd>M</kbd> to aim</dd><dd>Goals: <b id="goals-1">0</b>. Last jump: <span id="jump-1">none yet</span></dd></div>
     </dl>
     <p><b>Goal:</b> get the ball into the goal on the other side. Orange scores on the right, Blue on the left.</p>
-    <p><b>Grapple:</b> hold the aim key, tilt with up and down, turn with left and right, and let go to fire. The hook holds on to walls, the ball, crates and the other player, and pulls. It flies through the light jump-through platforms. While you hang, left and right swing, up and down change the rope. Tap the aim key to let go, or hold it to let go and aim again.</p>
+    <p><b>Building:</b> before the first kickoff both players place objects, and every object appears on both sides. After a goal, the player who conceded places a random one. Move it with your direction keys and place it with your aim key. A red X removes an object that someone placed.</p>
+    <p><b>Grapple:</b> hold the aim key, tilt with up and down, turn with left and right, and let go to fire. The hook holds on to walls, the ball, crates and the other player, and pulls. It flies through the light jump-through platforms. Inside a goal area your rope lets go and you cannot shoot, and a rope that holds the ball snaps when it crosses one. While you hang, left and right swing, up and down change the rope. Tap the aim key to let go, or hold it to let go and aim again.</p>
     <p>Keys go by position, so on AZERTY Orange plays with ZQSD and é, and Blue aims with the comma key. <kbd>R</kbd> restarts the match.</p>
     </div>
   </section>
@@ -45,7 +49,7 @@
       <button value="both">Both</button><button value="0">Orange</button><button value="1">Blue</button>
     </div>
     <div id="tabs" class="row" role="group" aria-label="What to tune">
-      <button value="movement" aria-pressed="true">Movement</button><button value="gun" aria-pressed="false">Grapple</button><button value="ball" aria-pressed="false">Ball</button>
+      <button value="movement" aria-pressed="true">Movement</button><button value="gun" aria-pressed="false">Grapple</button><button value="ball" aria-pressed="false">Ball</button><button value="build" aria-pressed="false">Building</button>
     </div>
     <section id="movement">
       <div id="presets" class="row" role="group" aria-label="Movement presets"></div>
@@ -60,6 +64,13 @@
     <section id="ball" hidden>
       <div id="ball-sliders" class="sliders"></div>
       <div class="row"><button id="reset-ball">Reset ball sliders</button></div>
+    </section>
+    <section id="build" hidden>
+      <label><input type="checkbox" id="building"> Place objects during a match</label>
+      <label><input type="checkbox" id="mirrorAfter"> Mirror what is placed after a goal</label>
+      <div id="build-sliders" class="sliders"></div>
+      <div class="row"><button id="reset-build">Reset building sliders</button></div>
+      <p>Changes count from the next match or goal.</p>
     </section>
     <fieldset>
       <legend>Options</legend>

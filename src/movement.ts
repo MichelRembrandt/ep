@@ -107,7 +107,7 @@ export function stepMotion(m: Motion, input: Intent, touch: Contacts, t: Tuning,
   // Falling
   let pull = gravity;
   if (drag.gravity !== null) pull *= drag.gravity;
-  else if (m.vy >= 0) pull *= t.fallGravity * (input.down ? t.fastFall : 1);
+  else if (m.vy >= 0) pull *= t.fallGravity;
   const sliding = wall !== 0 && Math.sign(input.move) === wall && !input.down;
   if (sliding && m.vy > t.slideSpeed) {
     const brake = t.slideBrakeMs > 0 ? (t.maxFall / t.slideBrakeMs) * dt : Infinity;

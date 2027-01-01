@@ -1,7 +1,13 @@
-import { save, settings } from './settings';
-import { BALL, BALL_CONTROLS, CONTROLS, GUN, PRESETS, TABS, type BallControl, type Control, type Tuning } from './tuning';
+import { save, settings, SWITCHES } from './settings';
+import { BALL, BALL_CONTROLS, BUILD, BUILD_CONTROLS, CONTROLS, GUN, PRESETS, TABS, type Control, type SharedControl, type Tuning } from './tuning';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Sliders that are the same for both players. */
+const SHARED: { id: string; title: string; values: Record<string, number>; start: object; controls: SharedControl<string>[] }[] = [
+  { id: 'ball', title: 'Ball', values: settings.ball as any, start: BALL, controls: BALL_CONTROLS },
+  { id: 'build', title: 'Building', values: settings.build as any, start: BUILD, controls: BUILD_CONTROLS },
+];
 
 let target: 'both' | 0 | 1 = 'both';
 const TOGGLES = ['wallJump', 'aimRemember'] as const; // per player
@@ -14,7 +20,7 @@ function change(values: Partial<Tuning>) {
   refresh();
 }
 
-const sliderHtml = (c: Control | BallControl) => `
+const sliderHtml = (c: Control | SharedControl<string>) => `
   <label for="${c.key}">${c.label}<output id="${c.key}-value" for="${c.key}"></output></label>
   <input type="range" id="${c.key}" min="${c.min}" max="${c.max}" step="${c.step}" aria-describedby="${c.key}-hint">
   <small id="${c.key}-hint"${c.hint ? '' : ' hidden'}>${c.hint}</small>`;
@@ -27,12 +33,14 @@ function refresh() {
     const differs = target === 'both' && t[c.key] !== other[c.key];
     $(`${c.key}-value`).textContent = differs ? `${t[c.key]} / ${other[c.key]}${c.unit}` : `${t[c.key]}${c.unit}`;
   }
-  for (const c of BALL_CONTROLS) {
-    $<HTMLInputElement>(c.key).value = String(settings.ball[c.key]);
-    $(`${c.key}-value`).textContent = `${settings.ball[c.key]}${c.unit}`;
+  for (const { values, controls } of SHARED) {
+    for (const c of controls) {
+      $<HTMLInputElement>(c.key).value = String(values[c.key]);
+      $(`${c.key}-value`).textContent = `${values[c.key]}${c.unit}`;
+    }
   }
   for (const key of TOGGLES) $<HTMLInputElement>(key).checked = !!t[key];
-  for (const key of ['bump', 'trails', 'squash'] as const) $<HTMLInputElement>(key).checked = settings[key];
+  for (const key of SWITCHES) $<HTMLInputElement>(key).checked = settings[key];
   const matches = (p: Partial<Tuning>, q: Tuning) => (Object.keys(p) as (keyof Tuning)[]).every((k) => p[k] === q[k]);
   document.querySelectorAll<HTMLButtonElement>('#presets button').forEach((b) => {
     const p = PRESETS[b.textContent as keyof typeof PRESETS];
@@ -52,7 +60,7 @@ export function buildPanel(onReset: () => void) {
   $('tabs').addEventListener('click', (e) => {
     const open = (e.target as HTMLElement).closest('button')?.value;
     if (!open) return;
-    for (const id of ['movement', 'gun', 'ball']) $(id).hidden = id !== open;
+    for (const id of ['movement', 'gun', 'ball', 'build']) $(id).hidden = id !== open;
     document.querySelectorAll<HTMLButtonElement>('#tabs button').forEach((b) => (b.ariaPressed = String(b.value === open)));
   });
   $('presets').innerHTML = Object.keys(PRESETS).map((n) => `<button>${n}</button>`).join('');
@@ -60,10 +68,17 @@ export function buildPanel(onReset: () => void) {
   for (const c of CONTROLS) {
     $(c.key).addEventListener('input', (e) => change({ [c.key]: Number((e.target as HTMLInputElement).value) }));
   }
-  $('ball-sliders').innerHTML = `<fieldset><legend>Ball</legend>${BALL_CONTROLS.map((c) => `<div>${sliderHtml(c)}</div>`).join('')}</fieldset>`;
-  for (const c of BALL_CONTROLS) {
-    $(c.key).addEventListener('input', (e) => {
-      settings.ball[c.key] = Number((e.target as HTMLInputElement).value);
+  for (const { id, title, values, start, controls } of SHARED) {
+    $(`${id}-sliders`).innerHTML = `<fieldset><legend>${title}</legend>${controls.map((c) => `<div>${sliderHtml(c)}</div>`).join('')}</fieldset>`;
+    for (const c of controls) {
+      $(c.key).addEventListener('input', (e) => {
+        values[c.key] = Number((e.target as HTMLInputElement).value);
+        save();
+        refresh();
+      });
+    }
+    $(`reset-${id}`).addEventListener('click', () => {
+      Object.assign(values, start);
       save();
       refresh();
     });
@@ -72,19 +87,16 @@ export function buildPanel(onReset: () => void) {
     $(key).addEventListener('change', (e) => change({ [key]: (e.target as HTMLInputElement).checked ? 1 : 0 }));
   }
   $('reset-gun').addEventListener('click', () => change(GUN));
-  $('reset-ball').addEventListener('click', () => {
-    Object.assign(settings.ball, BALL);
-    save();
-    refresh();
-  });
-  for (const key of ['bump', 'trails', 'squash'] as const) {
+  for (const key of SWITCHES) {
     $(key).addEventListener('change', (e) => {
       settings[key] = (e.target as HTMLInputElement).checked;
       save();
     });
   }
   $('presets').addEventListener('click', (e) => {
-    const preset = PRESETS[(e.target as HTMLElement).closest('button')?.textContent as keyof typeof PRESETS];
+    const name = (e.target as HTMLElement).closest('button')?.textContent;
+    if (name === 'Ours') Object.assign(settings.ball, BALL);
+    const preset = PRESETS[name as keyof typeof PRESETS];
     if (preset) change(preset);
   });
   $('target').addEventListener('click', (e) => {
