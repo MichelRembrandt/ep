@@ -27,7 +27,7 @@
     <div id="stage"><button id="focus" hidden>Click to play</button></div>
     <div id="designer-more" hidden>
       <p id="level-message" role="status"></p>
-      <p>Pick a tool and drag to draw. Hanging crates get a rope to whatever is right above them. With Select, drag things to move them and drag their corners to resize. The goals, the ball and both players can be moved too, and the goals always mirror each other. Small, Medium and Large change the level size and stretch what is in it. Arrow keys nudge, Delete removes, and Ctrl or ⌘ with Z undoes. The page always opens with an empty level. Save level keeps yours in this browser, and Load saved level brings it back.</p>
+      <p>Pick a tool and drag to draw. Hanging crates get a rope to whatever is right above them. With Select, drag things to move them and drag their corners to resize. The goals, the ball and both players can be moved too, and the goals always mirror each other. Small, Medium and Large change the level size and stretch what is in it. A level you design keeps its size when you play it, and an empty one gets another size for every match. Arrow keys nudge, Delete removes, and Ctrl or ⌘ with Z undoes. The page always opens with an empty level. Save level keeps yours in this browser, and Load saved level brings it back.</p>
       <label for="level-text">Paste a copied level here to load it</label>
       <textarea id="level-text" rows="2" spellcheck="false"></textarea>
       <div class="row"><button id="save-level">Save level</button><button id="saved-level">Load saved level</button><button id="copy-level">Copy level</button><button id="load-level">Load pasted level</button><button id="empty">Empty level</button><button id="original">Example level</button></div>
@@ -38,10 +38,10 @@
       <div class="blue"><dt>Blue</dt><dd><kbd>←</kbd> <kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop down, hold <kbd>M</kbd> to grapple, <kbd>N</kbd> to push</dd><dd>Goals: <b id="goals-1">0</b>. Last jump: <span id="jump-1">none yet</span></dd></div>
     </dl>
     <p><b>Goal:</b> get the ball into the goal on the other side. Orange scores on the right, Blue on the left.</p>
-    <p><b>Building:</b> the level starts empty. Before the first kickoff each player places one object, which appears on both sides. After a goal, the player who conceded places a random one. Move it with your direction keys and place it with your grapple key. A red X removes an object that someone placed.</p>
+    <p><b>Building:</b> the level starts with only the goals and the ball, which hangs in the air until someone touches it. Before the first kickoff each player places one object, which appears on both sides. After a goal, the player who conceded places a random one. Move it with your direction keys and place it with your grapple key. A red X removes an object that someone placed.</p>
     <p><b>Grapple:</b> hold the grapple key, tilt with up and down, turn with left and right, and let go to fire. The hook holds on to walls, the ball, crates and the other player, and pulls. It flies through the light jump-through platforms. Inside a goal area your rope lets go and you cannot shoot, and a rope that holds the ball snaps when it crosses one. While you hang, left and right swing, up and down change the rope. Tap the grapple key to let go, or hold it to let go and aim again.</p>
-    <p><b>Push:</b> aim and fire it the same way with the push key. It knocks away the player, ball or crate that it hits. The other player loses their rope when you hit them, or the ball or crate they are holding. Your own rope stays.</p>
-    <p>Keys go by position, so on AZERTY Orange plays with ZQSD, é and the key for &quot;, and Blue grapples with the comma key. <kbd>R</kbd> restarts the match.</p>
+    <p><b>Push:</b> aim and fire it the same way with the push key. Hold the key longer for a stronger shot with a bigger blast. It knocks away the player, ball or crate that it hits, and everything close to it. Shoot the floor or a wall next to you to launch yourself. The other player loses their rope when you push them, or the ball or crate they are holding. Your own rope stays.</p>
+    <p>Keys go by position, so on AZERTY Orange plays with ZQSD, é and the key for &quot;, and Blue grapples with the comma key. <kbd>R</kbd> starts a new match, in another level size.</p>
     </div>
   </section>
   <aside hidden>
@@ -67,6 +67,7 @@
       <div class="row"><button id="reset-ball">Reset ball sliders</button></div>
     </section>
     <section id="build" hidden>
+      <label><input type="checkbox" id="randomSize"> Another level size for every match</label>
       <label><input type="checkbox" id="building"> Place objects during a match</label>
       <label><input type="checkbox" id="mirrorAfter"> Mirror what is placed after a goal</label>
       <div id="build-sliders" class="sliders"></div>
