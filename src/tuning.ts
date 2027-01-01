@@ -50,8 +50,16 @@ export interface GunTuning {
   flingKeep: number; // % of air braking ignored while flying
 }
 
+/** When hitting something at speed hurts. */
+export interface CrashTuning {
+  crashSpeed: number; // px/s into walls, ceilings and crates
+  landSpeed: number; // px/s onto your feet
+  ramSpeed: number; // px/s into the other player
+  crashDamage: number; // per 100 px/s above the limit
+}
+
 /** Everything that can be tuned while playing. */
-export type Tuning = Movement & GunTuning;
+export type Tuning = Movement & GunTuning & CrashTuning;
 
 export interface Control {
   key: keyof Tuning;
@@ -158,9 +166,22 @@ const GUN_GROUPS: Group[] = [
   },
 ];
 
+const CRASH_GROUPS: Group[] = [
+  {
+    title: 'Crashes',
+    controls: [
+      { key: 'crashSpeed', label: 'Safe speed into walls', hint: 'Also ceilings and crates. Faster hurts', min: 200, max: 3000, step: 50, unit: ' px/s' },
+      { key: 'landSpeed', label: 'Safe landing speed', hint: 'Falling onto your feet faster than this hurts', min: 200, max: 3000, step: 50, unit: ' px/s' },
+      { key: 'ramSpeed', label: 'Safe speed into a player', hint: 'Faster than this hurts the one who is rammed', min: 200, max: 3000, step: 50, unit: ' px/s' },
+      { key: 'crashDamage', label: 'Crash damage', hint: 'For every 100 px/s above the safe speed', min: 0, max: 50, step: 1, unit: '' },
+    ],
+  },
+];
+
 export const TABS: { id: string; groups: Group[] }[] = [
   { id: 'movement', groups: MOVEMENT_GROUPS },
   { id: 'gun', groups: GUN_GROUPS },
+  { id: 'crash', groups: CRASH_GROUPS },
 ];
 export const CONTROLS = TABS.flatMap((t) => t.groups).flatMap((g) => g.controls);
 
@@ -172,6 +193,9 @@ export const GUN: GunTuning = {
   swingPush: 1100, ropeGravity: 0.8, swingDrag: 10, reelSpeed: 380, hookPull: 20, releaseBoost: 15, flingKeep: 90,
 };
 
+// Above the run, jump and fall speeds of every preset, so only real crashes hurt.
+export const CRASH: CrashTuning = { crashSpeed: 1100, landSpeed: 1700, ramSpeed: 900, crashDamage: 6 };
+
 const balanced: Movement = {
   runSpeed: 340, accelMs: 90, stopMs: 70, turnBoost: 1.8, airControl: 70,
   jumpHeight: 135, riseMs: 340, fallGravity: 1.5, maxFall: 900, shortHop: 55,
@@ -179,7 +203,7 @@ const balanced: Movement = {
   slideSpeed: 130, slideBrakeMs: 0, wallPush: 100, wallLockMs: 130,
 };
 
-/** Presets change movement only and leave the gun alone. */
+/** Presets change movement only and leave the gun and crashes alone. */
 export const PRESETS: Record<string, Movement> = {
   Balanced: balanced,
   Snappy: { ...balanced, runSpeed: 420, accelMs: 40, stopMs: 30, turnBoost: 3, airControl: 100, jumpHeight: 140, riseMs: 270, fallGravity: 1.8, maxFall: 1100 },

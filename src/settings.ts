@@ -1,9 +1,9 @@
-import { CONTROLS, GUN, PRESETS, type Tuning } from './tuning';
+import { CONTROLS, CRASH, GUN, PRESETS, type Tuning } from './tuning';
 
 const KEY = 'ep-movement';
 
 export const settings = {
-  tunings: [{ ...PRESETS.Balanced, ...GUN }, { ...PRESETS.Balanced, ...GUN }] as [Tuning, Tuning],
+  tunings: [PRESETS.Balanced, PRESETS.Balanced].map((m) => ({ ...m, ...GUN, ...CRASH })) as [Tuning, Tuning],
   bump: true, // players block each other
   trails: true,
   squash: true,

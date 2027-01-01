@@ -1,5 +1,5 @@
 import { save, settings } from './settings';
-import { CONTROLS, GUN, PRESETS, TABS, type Control, type Tuning } from './tuning';
+import { CONTROLS, CRASH, GUN, PRESETS, TABS, type Control, type Tuning } from './tuning';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -60,6 +60,7 @@ export function buildPanel(onReset: () => void) {
     $(key).addEventListener('change', (e) => change({ [key]: (e.target as HTMLInputElement).checked ? 1 : 0 }));
   }
   $('reset-gun').addEventListener('click', () => change(GUN));
+  $('reset-crash').addEventListener('click', () => change(CRASH));
   for (const key of ['bump', 'trails', 'squash'] as const) {
     $(key).addEventListener('change', (e) => {
       settings[key] = (e.target as HTMLInputElement).checked;

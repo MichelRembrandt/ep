@@ -16,6 +16,8 @@ const GUN_LENGTH = 26;
 const HEALTH = 100;
 const SAFE_MS = 1000; // after coming back
 const CRATE_PULL = 900; // px/s at most
+const CRASH_REST_MS = 250; // one crash into a pile of crates counts once
+const REPORT_SPEED = 400; // px/s, slower bumps are not worth showing
 
 // Collision categories. Each jump-through platform also gets its own, from bit 4 up.
 const SOLID = 1;
@@ -48,6 +50,9 @@ interface Player extends Mover {
   health: number;
   flash: number; // ms
   safe: number; // ms
+  landed: number; // px/s of the last touchdown on a platform
+  crash: { speed: number; damage: number } | null; // the worst one this step
+  crashRest: number; // ms
 }
 
 interface Velocity { vx: number; vy: number }
@@ -56,6 +61,9 @@ interface Velocity { vx: number; vy: number }
 interface Hook extends Rope { body: any; x: number; y: number; angle: number; volley: number }
 
 interface Shot extends Velocity { owner: number; volley: number; x: number; y: number; lastX: number; lastY: number; flown: number }
+
+/** `player` is the one who got hurt, or would have been at a higher speed. */
+export interface CrashReport { player: number; speed: number; damage: number }
 
 export interface JumpReport { player: number; height: number; ms: number }
 
@@ -66,6 +74,7 @@ export class Arena extends Phaser.Scene {
   players: Player[] = [];
   crates: Mover[] = [];
   onJump: (r: JumpReport) => void = () => {};
+  onCrash: (r: CrashReport) => void = () => {};
   onWins: (wins: number[]) => void = () => {};
   wins = [0, 0];
   shots: Shot[] = [];
@@ -110,10 +119,13 @@ export class Arena extends Phaser.Scene {
         lastX: s.x, lastY: s.y, lastAngle: 0,
         motion: newMotion(i ? -1 : 1),
         supported: new Set(), dropping: null, squash: 0, trail: [], jump: null,
-        gun: newGun(settings.tunings[i]), hook: null, swing: null, health: HEALTH, flash: 0, safe: 0,
+        gun: newGun(settings.tunings[i]), hook: null, swing: null, health: HEALTH, flash: 0, safe: 0, landed: 0, crash: null, crashRest: 0,
       });
     });
     this.overlay = this.add.graphics();
+    this.matter.world.on('collisionstart', (event: any) => {
+      for (const pair of event.pairs) this.collide(pair.bodyA, pair.bodyB, pair.collision.normal);
+    });
   }
 
   reset() {
@@ -145,7 +157,8 @@ export class Arena extends Phaser.Scene {
     p.dropping = p.jump = p.hook = p.swing = null;
     p.trail = [];
     p.health = HEALTH;
-    p.flash = p.safe = 0;
+    p.flash = p.safe = p.landed = p.crashRest = 0;
+    p.crash = null;
   }
 
   update(_time: number, delta: number) {
@@ -171,6 +184,7 @@ export class Arena extends Phaser.Scene {
       // Read back what the collisions did, such as a bumped head or a heavy crate.
       p.motion.vx = p.body.velocity.x * PER_SECOND;
       p.motion.vy = p.body.velocity.y * PER_SECOND;
+      if (p.landed) p.motion.vy = 0; // it stopped exactly on the platform
       if (p.swing && p.hook) {
         const { move, after } = p.swing;
         if (Math.hypot(p.motion.vx - move.vx, p.motion.vy - move.vy) < 1) Object.assign(p.motion, after);
@@ -179,6 +193,7 @@ export class Arena extends Phaser.Scene {
         p.hook.length = Math.max(p.hook.length, Math.hypot(end.x - p.body.position.x, end.y - p.body.position.y) - 4);
       }
     }
+    this.players.forEach((p, i) => this.settleCrash(p, i));
     const lost = ({ body: { position: p } }: Mover) => p.x < -60 || p.x > WIDTH + 60 || p.y < -60 || p.y > HEIGHT + 60;
     this.players.forEach((p, i) => lost(p) && this.spawn(i, i));
     this.crates.forEach((c, i) => lost(c) && this.place(c, CRATES[i].x, CRATES[i].y));
@@ -207,7 +222,8 @@ export class Arena extends Phaser.Scene {
     const wall = wallAt(-1) ? -1 : wallAt(1) ? 1 : 0;
 
     const wasGrounded = m.grounded;
-    const fallSpeed = m.vy;
+    const fallSpeed = Math.max(m.vy, p.landed);
+    p.landed = 0;
     // Crates come to the player. Everything else holds the player up.
     const hanging = p.hook !== null && p.hook.body.isStatic;
     let jumped = false;
@@ -242,9 +258,13 @@ export class Arena extends Phaser.Scene {
       for (const b of BLOCKS) {
         if (b.oneWay && !p.supported.has(b)) continue;
         if (!this.above(b, x) || feet > b.y + 1) continue;
-        vy = Math.min(vy, Math.max(0, (b.y - feet) / (STEP / 1000)));
+        const room = Math.max(0, (b.y - feet) / (STEP / 1000));
+        if (room >= vy) continue;
+        p.landed = Math.max(p.landed, vy);
+        vy = room;
       }
     }
+    if (p.landed) this.crash(p, p.landed, t.landSpeed, t.crashDamage);
     Body.setVelocity(p.body, { x: vx / PER_SECOND, y: vy / PER_SECOND });
   }
 
@@ -351,14 +371,76 @@ export class Arena extends Phaser.Scene {
     const speed = Math.hypot(shot.vx, shot.vy) || 1;
     enemy.hook = enemy.swing = null;
     this.push(enemy, (shot.vx / speed) * t.knockback, (shot.vy / speed) * t.knockback - t.knockback * 0.3);
-    enemy.flash = 120;
-    enemy.health -= t.damage;
-    if (enemy.health > 0) return;
-    this.wins[shot.owner]++;
+    this.hurt(1 - shot.owner, t.damage);
+  }
+
+  private hurt(index: number, damage: number) {
+    const p = this.players[index];
+    if (p.safe || damage <= 0) return;
+    p.flash = 120;
+    p.health -= damage;
+    if (p.health > 0) return;
+    this.wins[1 - index]++;
     this.onWins(this.wins);
     // Come back on the side away from the other player.
-    this.spawn(1 - shot.owner, this.players[shot.owner].body.position.x < WIDTH / 2 ? 1 : 0);
-    enemy.safe = SAFE_MS;
+    this.spawn(index, this.players[1 - index].body.position.x < WIDTH / 2 ? 1 : 0);
+    p.safe = SAFE_MS;
+  }
+
+  /** Called when two bodies first touch, while they still have the speed they met at. */
+  private collide(a: any, b: any, normal: { x: number; y: number }) {
+    const [one, two] = this.players;
+    if ((a === one.body && b === two.body) || (a === two.body && b === one.body)) return this.ram(normal);
+    for (const [p, other] of [[a, b], [b, a]]) {
+      const index = this.players.findIndex((q) => q.body === p);
+      if (index < 0) continue;
+      const t = settings.tunings[index];
+      // body.velocity is not per 1/60 s until the step is over. getVelocity always is.
+      const from = Body.getVelocity(p);
+      const to = Body.getVelocity(other);
+      const vx = (from.x - to.x) * PER_SECOND;
+      const vy = (from.y - to.y) * PER_SECOND;
+      const speed = Math.abs(vx * normal.x + vy * normal.y);
+      const onFeet = Math.abs(normal.y) > 0.7 && vy > 0 && p.position.y < other.position.y;
+      this.crash(this.players[index], speed, onFeet ? t.landSpeed : t.crashSpeed, t.crashDamage);
+    }
+  }
+
+  /** Each player is hurt by the speed the other one brought along. */
+  private ram(normal: { x: number; y: number }) {
+    const [one, two] = this.players;
+    const towards = (two.body.position.x - one.body.position.x) * normal.x + (two.body.position.y - one.body.position.y) * normal.y < 0 ? -1 : 1;
+    const speed = (p: Player, way: number) => {
+      const v = Body.getVelocity(p.body);
+      return (v.x * normal.x + v.y * normal.y) * way * PER_SECOND;
+    };
+    const own = [speed(one, towards), speed(two, -towards)];
+    const closing = own[0] + own[1];
+    const pushing = Math.max(0, own[0]) + Math.max(0, own[1]);
+    if (closing <= 0 || !pushing) return;
+    this.players.forEach((victim, i) => {
+      const t = settings.tunings[1 - i];
+      const share = Math.max(0, own[1 - i]) / pushing;
+      if (!share) return;
+      this.crash(victim, closing, t.ramSpeed, t.crashDamage * share);
+      if (closing > t.ramSpeed) victim.motion.fling = true;
+    });
+  }
+
+  private crash(p: Player, speed: number, limit: number, per100: number) {
+    const damage = (Math.max(0, speed - limit) / 100) * per100;
+    if (!p.crash || damage > p.crash.damage || (damage === p.crash.damage && speed > p.crash.speed)) p.crash = { speed, damage };
+  }
+
+  /** Applies the worst crash of this step, once the physics engine is done. */
+  private settleCrash(p: Player, index: number) {
+    const { crash } = p;
+    p.crash = null;
+    p.crashRest = Math.max(0, p.crashRest - STEP);
+    if (!crash || crash.speed < REPORT_SPEED || p.crashRest || p.safe) return;
+    if (crash.damage) p.crashRest = CRASH_REST_MS;
+    this.onCrash({ player: index, ...crash });
+    this.hurt(index, crash.damage);
   }
 
   private above(b: Block, x: number) {
