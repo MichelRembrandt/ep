@@ -1,7 +1,7 @@
 import { BALL, BALL_CONTROLS, BUILD, BUILD_CONTROLS, CONTROLS, PRESETS, type Tuning } from './tuning';
 
 const KEY = 'ep-movement';
-const VERSION = 3; // 2: soccer, with a rope that pulls. 3: slower running, less bounce
+const VERSION = 4; // 2: soccer, with a rope that pulls. 3: slower running, less bounce. 4: one start object
 
 export const settings = {
   version: VERSION,
@@ -20,8 +20,10 @@ export const SWITCHES = ['bump', 'trails', 'squash', 'building', 'mirrorAfter'] 
 // These meant something else before version 2, so an older save does not bring them back.
 const CHANGED = new Set(['knockback', 'magazine', 'swingPush', 'swingDrag']);
 
-// Defaults that version 3 replaced. Someone who never moved these sliders gets the new values.
-const REPLACED: Record<string, number> = { runSpeed: 790, bounce: 95 };
+// Old defaults and the version that replaced them. Someone who never moved these sliders gets the new values.
+const REPLACED: Record<string, { was: number; until: number }> = {
+  runSpeed: { was: 790, until: 3 }, bounce: { was: 95, until: 3 }, startObjects: { was: 2, until: 4 },
+};
 
 /** Copies every saved number that still exists and is within its slider's limits. */
 function restore(into: object, saved: any, controls: { key: string; min: number; max: number }[], version: number) {
@@ -30,7 +32,8 @@ function restore(into: object, saved: any, controls: { key: string; min: number;
     const value = saved?.[key];
     const { min, max } = controls.find((c) => c.key === key) ?? { min: 0, max: 1 };
     if (version < 2 && CHANGED.has(key)) continue;
-    if (version < 3 && REPLACED[key] === value) continue;
+    const old = REPLACED[key];
+    if (old && old.was === value && version < old.until) continue;
     if (typeof value === 'number' && value >= min && value <= max) values[key] = value;
   }
 }

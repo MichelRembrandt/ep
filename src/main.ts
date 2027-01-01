@@ -1,14 +1,13 @@
 import * as Phaser from 'phaser';
 import { listen } from './keyboard';
 import { Editor } from './editor';
-import { HEIGHT, loadLevel, WIDTH } from './level';
+import { HEIGHT, WIDTH } from './level';
 import { buildPanel } from './panel';
 import { Arena } from './scene';
 import { load } from './settings';
 import './style.css';
 
 load();
-loadLevel();
 const arena = new Arena('arena');
 const reset = () => arena.reset();
 buildPanel(reset);

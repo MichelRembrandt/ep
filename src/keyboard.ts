@@ -1,12 +1,12 @@
 import type { Intent } from './movement';
 
-interface Keys { left: string; right: string; up: string; down: string; shoot: string }
+interface Keys { left: string; right: string; up: string; down: string; shoot: string; push: string }
 
 // Physical key positions, so WASD is ZQSD on an AZERTY keyboard.
-// The shoot keys are the ones Superfighters uses.
+// The shoot keys are the ones Superfighters uses, with the push keys next to them.
 const LAYOUT: Keys[] = [
-  { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', shoot: 'Digit2' },
-  { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', shoot: 'KeyM' },
+  { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', shoot: 'Digit2', push: 'Digit3' },
+  { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', shoot: 'KeyM', push: 'KeyN' },
 ];
 const GAME_KEYS = new Set(LAYOUT.flatMap((k) => Object.values(k) as string[]));
 
@@ -61,5 +61,7 @@ export function readIntent(player: number): Intent {
     downPressed: pressed.delete(k.down),
     shootHeld: held.has(k.shoot),
     shootPressed: pressed.delete(k.shoot),
+    pushHeld: held.has(k.push),
+    pushPressed: pressed.delete(k.push),
   };
 }

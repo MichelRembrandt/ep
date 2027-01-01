@@ -52,8 +52,8 @@ const border = (): Block[] => [
   { x: WIDTH - 20, y: -40, w: 60, h: HEIGHT + 40 },
 ];
 
-/** One prepared level per size. */
-const ORIGINALS: Record<Size, Level> = {
+/** One prepared level per size, to play or to change in the designer. */
+const EXAMPLES: Record<Size, Level> = {
   small: {
     size: 'small',
     blocks: [
@@ -143,11 +143,24 @@ export interface Built { owner: number; pair: number; block?: Block; crate?: Cra
 /** Lasts for one match and is never saved with the level. */
 export const built: Built[] = [];
 
+/** Nothing but the goals, the ball and the players, all on the floor. */
+export function emptyLevel(size: Size = level.size): Level {
+  const { left, right, bottom } = insideOf(size);
+  const goal = { y: bottom - 124, w: 72, h: 124 };
+  const y = bottom - PLAYER_H / 2;
+  return {
+    size, blocks: [], crates: [],
+    goals: [{ x: left, ...goal }, { x: right - goal.w, ...goal }],
+    spawns: [{ x: left + 130, y }, { x: right - 130, y }],
+    ball: { x: (left + right) / 2, y: bottom - 22 },
+  };
+}
+
 const KEY = 'ep-level';
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
-/** The level being played. The designer changes it in place. */
-export const level: Level = copy(ORIGINALS.medium);
+/** The level being played. It starts empty, and the designer changes it in place. */
+export const level: Level = emptyLevel('medium');
 
 export function setLevel(next: Level) {
   Object.assign(level, copy(next));
@@ -155,7 +168,7 @@ export function setLevel(next: Level) {
   INSIDE = insideOf(level.size);
 }
 
-export const originalLevel = (size = level.size) => copy(ORIGINALS[size]);
+export const exampleLevel = (size = level.size) => copy(EXAMPLES[size]);
 
 /** Every fixed surface: the outer walls, the platforms, a crossbar on each goal and what players placed. */
 export function surfaces(): Block[] {
@@ -275,12 +288,12 @@ export function mirrored(from: Level): Level {
 }
 
 /**
- * The same level in another size. An untouched original becomes the original of that size.
+ * The same level in another size. An empty or example level becomes the one of that size.
  * Anything else is stretched, except for the players and the ball, which keep their size.
  */
 export function resized(from: Level, size: Size): Level {
   const plain = (l: Level) => JSON.stringify(parseLevel(JSON.stringify(l)));
-  if (plain(from) === plain(ORIGINALS[from.size])) return originalLevel(size);
+  for (const make of [emptyLevel, exampleLevel]) if (plain(from) === plain(make(from.size))) return make(size);
   const a = insideOf(from.size);
   const b = insideOf(size);
   const fx = (b.right - b.left) / (a.right - a.left);
@@ -303,19 +316,24 @@ export function resized(from: Level, size: Size): Level {
   }));
 }
 
-export function saveLevel() {
+/** Returns whether the browser kept it. */
+export function saveLevel(): boolean {
   try {
     localStorage.setItem(KEY, JSON.stringify(level));
+    return true;
   } catch {
-    // Private windows can refuse storage. Copying the level still works.
+    return false; // private windows can refuse storage
   }
 }
 
-export function loadLevel() {
+/** Throws a message for the player when there is no usable level. */
+export function savedLevel(): Level {
+  let saved: string | null = null;
   try {
-    const saved = localStorage.getItem(KEY);
-    if (saved) setLevel(parseLevel(saved));
+    saved = localStorage.getItem(KEY);
   } catch {
-    // Unreadable level: keep the default.
+    // Same as nothing saved.
   }
+  if (!saved) throw new Error('There is no saved level in this browser.');
+  return parseLevel(saved);
 }
