@@ -2,7 +2,7 @@
 id: doc-1
 title: Tech stack
 created_date: '2027-01-01T13:12:21Z'
-updated_date: '2027-01-01T13:29:53Z'
+updated_date: '2027-01-01T14:38:54Z'
 ---
 ep is a 1v1 2D platformer for two players on one computer. It runs in the browser, so players only need to open a link.
 
@@ -17,7 +17,7 @@ It is loosely based on [Superfighters](https://www.newgrounds.com/portal/view/57
 | Language | TypeScript | Decided | Widest choice of browser game libraries and examples |
 | Multiplayer | Both players on one machine, no server | Decided | Nothing to run but static files. Adding online play later would mean reworking a good part of the game |
 | Hosting | GitHub Pages, from this repo | Decided | Free while the repo is public. A private repo would need a paid GitHub plan |
-| Publishing | GitHub Actions, on every push to `main` | Proposed | The live game always matches `main`, with no manual steps |
+| Publishing | GitHub Actions, on every push to `main` | Decided | The live game always matches `main`, with no manual steps |
 | Game engine | Phaser 4 | Decided | Physics, input, sound and animation in one package, unlike PixiJS, which mainly draws |
 | Physics | Matter.js, included in Phaser | Decided | Objects can tumble, stack and roll as in Superfighters. Tight movement is harder to tune than with Arcade Physics, whose boxes don't rotate |
 | Build tool | Vite | Decided | Live reload while developing, and static files that GitHub Pages can serve |
@@ -40,7 +40,7 @@ Vite 8.4.6 needs Node.js 20.19 or later in the 20 series, or 22.12 or later. Onl
 ## Setup notes
 
 - Vite's `base` is `./`, so the built page finds its files in the `/ep/` subfolder and anywhere else.
-- In the repository's **Settings → Pages**, set the source to **GitHub Actions**. Pages is not turned on yet.
+- In the repository's **Settings → Pages**, set the source to **GitHub Actions**. This is needed once. After that, `.github/workflows/pages.yml` builds and publishes every push to `main`.
 - The game's address will be `https://michelrembrandt.github.io/ep/`, unless a custom domain is set.
 - Run `tsc --noEmit` as a separate check, because Vite does not check types.
 - As a starting point for tight movement, lock the players' rotation and set their speed directly in code. Leave fully simulated motion to the objects around them.
