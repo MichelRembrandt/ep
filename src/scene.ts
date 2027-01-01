@@ -438,7 +438,9 @@ export class Arena extends Phaser.Scene {
   }
 
   private moveShots() {
-    const solids = [...this.blocks, ...this.crates.map((c) => c.body)];
+    // Hooks fly through jump-through platforms.
+    const walls = this.blocks.filter((b) => b.collisionFilter.category === SOLID);
+    const solids = [...walls, ...this.crates.map((c) => c.body)];
     const ball = this.ball.body;
     this.shots = this.shots.filter((shot) => {
       const t = settings.tunings[shot.owner];
