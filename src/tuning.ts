@@ -35,31 +35,37 @@ export interface GunTuning {
   hooks: number; // per shot
   spread: number; // degrees
   range: number; // px, also the longest rope
-  magazine: number; // shots before reloading
+  magazine: number; // shots before reloading, 0 never runs out
   fireDelayMs: number;
   reloadMs: number;
-  damage: number; // per hook, players have 100 health
+  hookSize: number; // px of leeway around players and the ball
   knockback: number; // px/s
   recoil: number; // px/s
+  ropePull: number; // px/s², the same at any distance
+  ropeLength: number; // px, the rope pulls until it is this short
+  ropeBounce: number; // % of outward speed the rope gives back
+  ropeGrip: number; // % of normal control while a rope drags the player
   swingPush: number; // px/s²
   ropeGravity: number; // x rising gravity
   swingDrag: number; // % of speed lost per second
   reelSpeed: number; // px/s
-  hookPull: number; // % of the rope reeled in when it hooks
   releaseBoost: number; // % extra speed when letting go
   flingKeep: number; // % of air braking ignored while flying
 }
 
-/** When hitting something at speed hurts. */
-export interface CrashTuning {
-  crashSpeed: number; // px/s into walls, ceilings and crates
-  landSpeed: number; // px/s onto your feet
-  ramSpeed: number; // px/s into the other player
-  crashDamage: number; // per 100 px/s above the limit
-}
-
 /** Everything that can be tuned while playing. */
-export type Tuning = Movement & GunTuning & CrashTuning;
+export type Tuning = Movement & GunTuning;
+
+/** The ball is the same for both players. */
+export interface BallTuning {
+  size: number; // px across
+  weight: number; // % of a player
+  bounce: number; // % of speed kept
+  gravity: number; // px/s²
+  roll: number; // % friction
+  airDrag: number; // % of speed lost per second
+  topSpeed: number; // px/s
+}
 
 export interface Control {
   key: keyof Tuning;
@@ -119,6 +125,20 @@ const MOVEMENT_GROUPS: Group[] = [
   },
 ];
 
+export interface BallControl extends Omit<Control, 'key'> { key: keyof BallTuning }
+
+export const BALL_CONTROLS: BallControl[] = [
+  { key: 'size', label: 'Ball size', hint: '', min: 20, max: 90, step: 2, unit: ' px' },
+  { key: 'weight', label: 'Ball weight', hint: 'Compared with a player. Heavy balls tug you along', min: 5, max: 300, step: 5, unit: '%' },
+  { key: 'bounce', label: 'Ball bounce', hint: '', min: 0, max: 95, step: 5, unit: '%' },
+  { key: 'gravity', label: 'Ball gravity', hint: 'Low makes it float', min: 0, max: 5000, step: 50, unit: ' px/s²' },
+  { key: 'roll', label: 'Ball grip', hint: 'How much it grabs the ground', min: 0, max: 100, step: 5, unit: '%' },
+  { key: 'airDrag', label: 'Ball slowdown', hint: 'Speed lost each second', min: 0, max: 300, step: 5, unit: '%' },
+  { key: 'topSpeed', label: 'Top ball speed', hint: '', min: 400, max: 2600, step: 50, unit: ' px/s' },
+];
+
+export const BALL: BallTuning = { size: 44, weight: 30, bounce: 60, gravity: 1600, roll: 10, airDrag: 15, topSpeed: 2000 };
+
 const GUN_GROUPS: Group[] = [
   {
     title: 'Aiming',
@@ -136,20 +156,29 @@ const GUN_GROUPS: Group[] = [
     controls: [
       { key: 'shotSpeed', label: 'Shot speed', hint: 'How fast a hook flies', min: 300, max: 4000, step: 50, unit: ' px/s' },
       { key: 'shotDrop', label: 'Bullet drop', hint: '0 flies perfectly straight', min: 0, max: 5000, step: 50, unit: ' px/s²' },
-      { key: 'hooks', label: 'Bullets per shot', hint: 'They fan out over the spread', min: 1, max: 12, step: 1, unit: '' },
-      { key: 'spread', label: 'Spread', hint: 'With one bullet, a random wobble', min: 0, max: 90, step: 1, unit: '°' },
-      { key: 'range', label: 'Range', hint: 'Also the longest rope', min: 100, max: 1400, step: 20, unit: ' px' },
-      { key: 'magazine', label: 'Shots before reloading', hint: '', min: 1, max: 30, step: 1, unit: '' },
+      { key: 'hooks', label: 'Hooks per shot', hint: 'They fan out. The first to hit holds', min: 1, max: 12, step: 1, unit: '' },
+      { key: 'hookSize', label: 'Hook size', hint: 'Leeway when aiming at a player or the ball', min: 0, max: 40, step: 1, unit: ' px' },
+      { key: 'spread', label: 'Spread', hint: 'With one hook, a random wobble', min: 0, max: 90, step: 1, unit: '°' },
+      { key: 'range', label: 'Range', hint: 'How far a hook flies', min: 100, max: 1400, step: 20, unit: ' px' },
+      { key: 'magazine', label: 'Shots before reloading', hint: '0 never runs out', min: 0, max: 30, step: 1, unit: '' },
       { key: 'fireDelayMs', label: 'Time between shots', hint: '', min: 0, max: 1500, step: 10, unit: ' ms' },
       { key: 'reloadMs', label: 'Reload time', hint: '', min: 0, max: 4000, step: 50, unit: ' ms' },
     ],
   },
   {
-    title: 'Hits',
+    title: 'Push',
     controls: [
-      { key: 'damage', label: 'Damage', hint: 'Per bullet. Players have 100 health', min: 0, max: 100, step: 1, unit: '' },
-      { key: 'knockback', label: 'Knockback', hint: 'Push on the player who is hit', min: 0, max: 1500, step: 20, unit: ' px/s' },
+      { key: 'knockback', label: 'Hit push', hint: 'Push on a player the moment the hook hits', min: 0, max: 1500, step: 20, unit: ' px/s' },
       { key: 'recoil', label: 'Recoil', hint: 'Push back on the shooter', min: 0, max: 1500, step: 20, unit: ' px/s' },
+    ],
+  },
+  {
+    title: 'Rope',
+    controls: [
+      { key: 'ropePull', label: 'Rope pull', hint: 'How hard the rope drags both ends together', min: 0, max: 20000, step: 100, unit: ' px/s²' },
+      { key: 'ropeLength', label: 'Rope length', hint: 'It pulls until you are this close', min: 20, max: 600, step: 10, unit: ' px' },
+      { key: 'ropeBounce', label: 'Rope bounce', hint: 'High is a bungee, low settles quickly', min: 0, max: 100, step: 5, unit: '%' },
+      { key: 'ropeGrip', label: 'Grip while dragged', hint: 'How well a player can run against a rope', min: 0, max: 100, step: 1, unit: '%' },
     ],
   },
   {
@@ -158,22 +187,9 @@ const GUN_GROUPS: Group[] = [
       { key: 'swingPush', label: 'Swing strength', hint: 'How hard left and right pump the swing', min: 0, max: 4000, step: 50, unit: ' px/s²' },
       { key: 'ropeGravity', label: 'Swing weight', hint: 'Gravity while hanging', min: 0.1, max: 3, step: 0.1, unit: '×' },
       { key: 'swingDrag', label: 'Swing slowdown', hint: 'Speed lost each second', min: 0, max: 200, step: 5, unit: '%' },
-      { key: 'reelSpeed', label: 'Climbing speed', hint: 'Up and down shorten and lengthen the rope', min: 0, max: 1500, step: 10, unit: ' px/s' },
-      { key: 'hookPull', label: 'Pull when it hooks', hint: 'How much of the rope reels in by itself', min: 0, max: 100, step: 5, unit: '%' },
+      { key: 'reelSpeed', label: 'Rope change speed', hint: 'Up shortens the rope, down lengthens it', min: 0, max: 1500, step: 10, unit: ' px/s' },
       { key: 'releaseBoost', label: 'Let-go boost', hint: 'Extra speed when you let go', min: 0, max: 100, step: 5, unit: '%' },
       { key: 'flingKeep', label: 'Keep momentum', hint: 'In the air after letting go or being hit', min: 0, max: 100, step: 5, unit: '%' },
-    ],
-  },
-];
-
-const CRASH_GROUPS: Group[] = [
-  {
-    title: 'Crashes',
-    controls: [
-      { key: 'crashSpeed', label: 'Safe speed into walls', hint: 'Also ceilings and crates. Faster hurts', min: 200, max: 3000, step: 50, unit: ' px/s' },
-      { key: 'landSpeed', label: 'Safe landing speed', hint: 'Falling onto your feet faster than this hurts', min: 200, max: 3000, step: 50, unit: ' px/s' },
-      { key: 'ramSpeed', label: 'Safe speed into a player', hint: 'Faster than this hurts the one who is rammed', min: 200, max: 3000, step: 50, unit: ' px/s' },
-      { key: 'crashDamage', label: 'Crash damage', hint: 'For every 100 px/s above the safe speed', min: 0, max: 50, step: 1, unit: '' },
     ],
   },
 ];
@@ -181,20 +197,17 @@ const CRASH_GROUPS: Group[] = [
 export const TABS: { id: string; groups: Group[] }[] = [
   { id: 'movement', groups: MOVEMENT_GROUPS },
   { id: 'gun', groups: GUN_GROUPS },
-  { id: 'crash', groups: CRASH_GROUPS },
 ];
 export const CONTROLS = TABS.flatMap((t) => t.groups).flatMap((g) => g.controls);
 
+// Michel's playtest settings, 2027-01-01, with a rope that pulls like the one in Liero.
 export const GUN: GunTuning = {
-  aimSpeed: 220, aimRampMs: 150, aimStart: 0, aimSnap: 0, aimWalk: 0, aimGuide: 160, aimRemember: 0,
-  shotSpeed: 1600, shotDrop: 600, hooks: 1, spread: 0, range: 560,
-  magazine: 6, fireDelayMs: 200, reloadMs: 800,
-  damage: 20, knockback: 380, recoil: 60,
-  swingPush: 1100, ropeGravity: 0.8, swingDrag: 10, reelSpeed: 380, hookPull: 20, releaseBoost: 15, flingKeep: 90,
+  aimSpeed: 400, aimRampMs: 70, aimStart: 0, aimSnap: 0, aimWalk: 0, aimGuide: 160, aimRemember: 0,
+  shotSpeed: 4000, shotDrop: 600, hooks: 1, hookSize: 10, spread: 0, range: 1400,
+  magazine: 0, fireDelayMs: 200, reloadMs: 800, knockback: 0, recoil: 60,
+  ropePull: 6500, ropeLength: 90, ropeBounce: 60, ropeGrip: 10,
+  swingPush: 2200, ropeGravity: 0.8, swingDrag: 30, reelSpeed: 380, releaseBoost: 15, flingKeep: 90,
 };
-
-// Above the run, jump and fall speeds of every preset, so only real crashes hurt.
-export const CRASH: CrashTuning = { crashSpeed: 1100, landSpeed: 1700, ramSpeed: 900, crashDamage: 6 };
 
 const balanced: Movement = {
   runSpeed: 340, accelMs: 90, stopMs: 70, turnBoost: 1.8, airControl: 70,
@@ -203,13 +216,14 @@ const balanced: Movement = {
   slideSpeed: 130, slideBrakeMs: 0, wallPush: 100, wallLockMs: 130,
 };
 
-/** Presets change movement only and leave the gun and crashes alone. */
-export const PRESETS: Record<string, Movement> = {
+/** Balanced and Snappy change movement only. Ours also sets the grapple. */
+export const PRESETS = {
   Balanced: balanced,
   Snappy: { ...balanced, runSpeed: 420, accelMs: 40, stopMs: 30, turnBoost: 3, airControl: 100, jumpHeight: 140, riseMs: 270, fallGravity: 1.8, maxFall: 1100 },
-  // Michel's playtest settings, 2027-01-01
   Ours: {
-    ...balanced, runSpeed: 800, accelMs: 80, stopMs: 90, turnBoost: 2, airControl: 30,
-    jumpHeight: 140, riseMs: 320, fallGravity: 1.8, maxFall: 1600, shortHop: 65, fastFall: 5, wallJump: 1,
+    runSpeed: 790, accelMs: 40, stopMs: 30, turnBoost: 3, airControl: 100,
+    jumpHeight: 140, riseMs: 270, fallGravity: 1.8, maxFall: 2360, shortHop: 55,
+    airJumps: 0, coyoteMs: 80, bufferMs: 100, fastFall: 4.9, wallJump: 1,
+    slideSpeed: 800, slideBrakeMs: 1000, wallPush: 100, wallLockMs: 140, ...GUN,
   },
 };

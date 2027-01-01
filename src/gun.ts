@@ -3,8 +3,9 @@ import type { Tuning } from './tuning';
 
 /** Lets go of the rope without firing again when the shoot key is only tapped. */
 const LET_GO_TAP_MS = 150;
-const SHORTEST_ROPE = 40; // px
-const MAX_SWING = 2400; // px/s
+const SHORTEST_ROPE = 20; // px
+const LONGEST_ROPE = 600; // px
+const SOFT_END = 40; // px over which the pull eases in, so that a hanging player does not rattle
 
 export interface Gun {
   aiming: boolean;
@@ -38,6 +39,8 @@ export function stepGun(g: Gun, input: Intent, onRope: boolean, t: Tuning, dt: n
     if (!g.reload) g.ammo = t.magazine;
   }
   g.ammo = Math.min(g.ammo, t.magazine);
+  const endless = t.magazine === 0;
+  if (!endless && !g.ammo && !g.reload) g.ammo = t.magazine;
 
   if (input.shootPressed) {
     g.aiming = true;
@@ -59,9 +62,9 @@ export function stepGun(g: Gun, input: Intent, onRope: boolean, t: Tuning, dt: n
 
   g.aiming = false;
   if (g.fromRope && g.heldMs < LET_GO_TAP_MS) return false;
-  if (g.cooldown || !g.ammo) return false;
+  if (g.cooldown || (!endless && !g.ammo)) return false;
   g.cooldown = t.fireDelayMs;
-  if (--g.ammo === 0) g.reload = Math.max(t.reloadMs, dt);
+  if (!endless && --g.ammo === 0) g.reload = Math.max(t.reloadMs, dt);
   return true;
 }
 
@@ -74,55 +77,35 @@ export function launch(angle: number, t: Tuning): { vx: number; vy: number }[] {
   });
 }
 
-/** Moves a player who hangs from a rope. The rope itself is held by `holdRope`. */
+/** Moves a player who hangs from a wall or platform, before the rope pulls. */
 export function stepSwing(m: Motion, input: Intent, t: Tuning, dt: number) {
   const s = dt / 1000;
-  const gravity = (2 * t.jumpHeight) / (t.riseMs / 1000) ** 2;
   m.grounded = m.rising = false;
   m.coyote = m.buffer = m.wallLock = 0;
   m.fling = true;
   const keep = Math.exp((-t.swingDrag / 100) * s);
   m.vx = (m.vx + input.move * t.swingPush * s) * keep;
-  m.vy = (m.vy + gravity * t.ropeGravity * s) * keep;
-  const speed = Math.hypot(m.vx, m.vy);
-  if (speed > MAX_SWING) {
-    m.vx *= MAX_SWING / speed;
-    m.vy *= MAX_SWING / speed;
-  }
+  m.vy = (m.vy + hangGravity(t) * s) * keep;
   if (input.move) m.facing = input.move > 0 ? 1 : -1;
 }
 
-export interface Rope { length: number; pull: number } // pull: px still to reel in by itself
+/** Gravity on a player while a rope pulls, in px/s². */
+export const hangGravity = (t: Tuning) => ((2 * t.jumpHeight) / (t.riseMs / 1000) ** 2) * t.ropeGravity;
 
-export function reel(rope: Rope, input: Intent, t: Tuning, dt: number) {
-  const step = (t.reelSpeed * dt) / 1000;
-  const auto = Math.min(rope.pull, step);
-  rope.pull -= auto;
-  const wanted = rope.length - auto + (input.down ? step : 0) - (input.jumpHeld ? step : 0);
-  rope.length = Math.max(Math.min(rope.length, SHORTEST_ROPE), Math.min(wanted, Math.max(t.range, rope.length)));
+/** Up shortens the rope, down lengthens it. */
+export function changeLength(length: number, input: Intent, t: Tuning, dt: number): number {
+  const change = ((input.down ? 1 : 0) - (input.jumpHeld ? 1 : 0)) * t.reelSpeed * (dt / 1000);
+  return Math.max(SHORTEST_ROPE, Math.min(LONGEST_ROPE, length + change));
 }
 
 /**
- * Keeps a player within the rope's length of its anchor.
- * `move` is the velocity that lands exactly on the circle this step. `after` is the
- * velocity to carry on with, pointing along the circle, so swings do not lose speed.
+ * The rope from Liero: not a stiff line, but a steady pull towards the hook for as
+ * long as the rope is stretched past its length. Returns px/s² towards the hook.
+ * `apart` is how fast the two ends move away from each other, in px/s.
  */
-export function holdRope(x: number, y: number, m: Motion, anchor: { x: number; y: number }, length: number, dt: number) {
-  const s = dt / 1000;
-  const nx = x + m.vx * s - anchor.x;
-  const ny = y + m.vy * s - anchor.y;
-  const far = Math.hypot(nx, ny);
-  const free = { vx: m.vx, vy: m.vy };
-  if (far <= length || far === 0) return { move: free, after: free };
-
-  const ox = x - anchor.x;
-  const oy = y - anchor.y;
-  const now = Math.hypot(ox, oy) || 1;
-  const along = (-oy * m.vx + ox * m.vy) / now; // speed along the circle
-  const ux = nx / far;
-  const uy = ny / far;
-  return {
-    move: { vx: (anchor.x + ux * length - x) / s, vy: (anchor.y + uy * length - y) / s },
-    after: { vx: -uy * along, vy: ux * along },
-  };
+export function ropeTension(distance: number, length: number, apart: number, t: Tuning): number {
+  const stretch = distance - length;
+  if (stretch <= 0) return 0;
+  const settle = Math.max(0, apart) * (1 - t.ropeBounce / 100) * 10;
+  return t.ropePull * Math.min(1, stretch / SOFT_END) + settle;
 }

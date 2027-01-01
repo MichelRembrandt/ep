@@ -1,6 +1,6 @@
 # ep
 
-A 1v1 platformer for two players on one computer. Right now it is a playground for tuning how movement feels.
+A 1v1 soccer platformer for two players on one computer: hook the ball with a grapple and drag it into the other goal. Right now it is a playground for tuning how it feels.
 
 ```
 npm install

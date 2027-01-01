@@ -38,8 +38,12 @@ export const newMotion = (facing: -1 | 1): Motion => ({
 const approach = (from: number, to: number, by: number) =>
   from < to ? Math.min(from + by, to) : Math.max(from - by, to);
 
+/** What a rope does to a player's own control. */
+export interface Drag { grip: number; gravity: number | null }
+const FREE: Drag = { grip: 1, gravity: null };
+
 /** Advances one fixed step of `dt` ms. Returns true when a jump started. */
-export function stepMotion(m: Motion, input: Intent, touch: Contacts, t: Tuning, dt: number): boolean {
+export function stepMotion(m: Motion, input: Intent, touch: Contacts, t: Tuning, dt: number, drag = FREE): boolean {
   const s = dt / 1000;
   const rise = t.riseMs / 1000;
   const gravity = (2 * t.jumpHeight) / (rise * rise);
@@ -61,7 +65,7 @@ export function stepMotion(m: Motion, input: Intent, touch: Contacts, t: Tuning,
     const target = input.move * t.runSpeed;
     const reversing = input.move !== 0 && m.vx * input.move < 0;
     const ms = input.move ? t.accelMs / (reversing ? t.turnBoost : 1) : t.stopMs;
-    let control = m.grounded ? 1 : t.airControl / 100;
+    let control = (m.grounded ? 1 : t.airControl / 100) * drag.grip;
     const slowing = !reversing && Math.abs(m.vx) > Math.abs(target);
     if (m.fling && slowing) control *= 1 - t.flingKeep / 100;
     const change = ms > 0 ? (t.runSpeed / ms) * dt * control : control > 0 ? Infinity : 0;
@@ -102,7 +106,8 @@ export function stepMotion(m: Motion, input: Intent, touch: Contacts, t: Tuning,
 
   // Falling
   let pull = gravity;
-  if (m.vy >= 0) pull *= t.fallGravity * (input.down ? t.fastFall : 1);
+  if (drag.gravity !== null) pull *= drag.gravity;
+  else if (m.vy >= 0) pull *= t.fallGravity * (input.down ? t.fastFall : 1);
   const sliding = wall !== 0 && Math.sign(input.move) === wall && !input.down;
   if (sliding && m.vy > t.slideSpeed) {
     const brake = t.slideBrakeMs > 0 ? (t.maxFall / t.slideBrakeMs) * dt : Infinity;

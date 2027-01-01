@@ -16,12 +16,7 @@ arena.onJump = ({ player, height, ms }) => {
   document.getElementById(`jump-${player}`)!.textContent = `${Math.round(height)} px high, ${(ms / 1000).toFixed(2)} s`;
 };
 
-arena.onCrash = ({ player, speed, damage }) => {
-  const hurt = damage ? `${Math.ceil(damage)} damage` : 'no damage';
-  document.getElementById(`crash-${player}`)!.textContent = `${Math.round(speed)} px/s, ${hurt}`;
-};
-
-arena.onWins = (wins) => wins.forEach((n, i) => (document.getElementById(`wins-${i}`)!.textContent = String(n)));
+arena.onGoals = (goals) => goals.forEach((n, i) => (document.getElementById(`goals-${i}`)!.textContent = String(n)));
 
 // Keys only arrive while the page has focus, so say so when it does not.
 const focus = document.getElementById('focus')!;

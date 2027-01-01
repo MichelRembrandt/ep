@@ -15,6 +15,9 @@ export const BLOCKS: Block[] = [
   { x: 1080, y: 560, w: 180, h: 120 },
   { x: 120, y: 340, w: 220, h: 24 },
   { x: 940, y: 340, w: 220, h: 24 },
+  // Crossbars
+  { x: 20, y: 424, w: 80, h: 12 },
+  { x: 1180, y: 424, w: 80, h: 12 },
   // Jump-through platforms
   { x: 270, y: 565, w: 190, h: 12, oneWay: true },
   { x: 820, y: 565, w: 190, h: 12, oneWay: true },
@@ -22,7 +25,12 @@ export const BLOCKS: Block[] = [
   { x: 520, y: 230, w: 240, h: 12, oneWay: true },
 ];
 
-export const SPAWNS = [{ x: 110, y: 520 }, { x: 1170, y: 520 }];
+/** The ball scores once its centre is inside. Each player defends the goal at their own index. */
+export const GOALS = [{ x: 20, y: 436, w: 72, h: 124 }, { x: 1188, y: 436, w: 72, h: 124 }];
+
+export const KICKOFF = { x: 640, y: 420 };
+
+export const SPAWNS = [{ x: 130, y: 520 }, { x: 1150, y: 520 }];
 
 /** Loose crates, by centre. */
 export const CRATES = [
