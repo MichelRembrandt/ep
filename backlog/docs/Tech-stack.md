@@ -2,7 +2,7 @@
 id: doc-1
 title: Tech stack
 created_date: '2027-01-01T13:12:21Z'
-updated_date: '2027-01-01T13:15:31Z'
+updated_date: '2027-01-01T13:16:56Z'
 ---
 ep is a 1v1 2D platformer for two players on one computer. It runs in the browser, so players only need to open a link.
 
@@ -20,7 +20,7 @@ It is loosely based on [Superfighters](https://www.newgrounds.com/portal/view/57
 | Hosting method | GitHub Pages | Decided |
 | Publishing | GitHub Actions, on every push to `main` | Proposed |
 | Game engine | Phaser 4 | Decided |
-| Physics | Arcade Physics, included in Phaser | Proposed |
+| Physics | Matter.js, included in Phaser | Decided |
 | Build tool | Vite | Decided |
 | Controls | Keyboard first, gamepads later | Decided |
 | Tests | Vitest | Proposed |
@@ -48,7 +48,11 @@ Adding play between two machines later would mean reworking a good part of the g
 
 It includes physics, keyboard and gamepad input, sound and animation, so we don't have to build or combine them ourselves. PixiJS, the alternative we considered, mainly handles drawing.
 
-Arcade Physics is proposed because it uses simple boxes and circles, and gives direct control over speed, acceleration and jumps. That suits a first phase focused on game feel. Its boxes don't rotate, so tumbling crates or ragdolls would need Matter.js, which Phaser also includes. Superfighters itself uses Box2D, a full physics engine. Switching later would mean retuning movement, so this is best settled early.
+### Matter.js
+
+It is a full physics engine, so crates, bodies and other objects can tumble, stack and roll as they do in Superfighters. The alternative was Phaser's simpler Arcade Physics, where movement is easier to tune but boxes don't rotate.
+
+The cost is that tight, responsive movement takes more work. As a starting point, lock the players' rotation and set their speed directly in code, and leave fully simulated motion to the objects around them.
 
 ### Vite
 
@@ -62,7 +66,7 @@ It uses the same setup as Vite. It is meant for game rules such as scoring, dama
 
 ## Versions
 
-These were the latest releases on 2027-01-01. A minimal Phaser scene using them was type-checked, built and loaded in Chromium, and a sample Vitest test passed.
+These were the latest releases on 2027-01-01. A minimal Phaser scene with Matter.js was type-checked, built and loaded in Chromium, and a sample Vitest test passed.
 
 | Package | Version |
 | --- | --- |
@@ -85,7 +89,3 @@ Vite 8.4.6 needs Node.js 20.19 or later in the 20 series, or 22.12 or later. Onl
 3. **Look and assets:** pixel art inspired by [Superbrothers: Sword & Sworcery EP](https://www.nintendo.com/us/store/products/superbrothers-sword-and-sworcery-ep-switch/) and [Animal Well](https://www.nintendo.com/us/store/products/animal-well-switch/).
 
 Some keyboards miss key presses when many keys are held at once. Choose the two players' keys with that in mind and test them on real keyboards.
-
-## Open question
-
-- Should crates, bodies and other objects tumble and rotate realistically? If so, use Matter.js instead of Arcade Physics.
