@@ -81,7 +81,6 @@ export class Arena extends Phaser.Scene {
   private labels: Phaser.GameObjects.Text[] = [];
   private ruler!: Phaser.GameObjects.Container;
   private sized = ''; // the level size that the canvas has now
-  private loser = 0;
   private cheer = 0; // ms until the next kickoff, 0 while playing
   shots: Shot[] = [];
   private puffs: { x: number; y: number; age: number; color: number; size: number }[] = [];
@@ -401,14 +400,15 @@ export class Arena extends Phaser.Scene {
       this.cheer = Math.max(0, this.cheer - STEP);
       if (this.cheer) return;
       this.kickoff();
-      if (settings.building) this.builder.afterGoal(this.loser);
+      const [orange, blue] = this.goals;
+      const due = (orange + blue) % settings.build.placeEvery === 0;
+      if (settings.building && due && orange !== blue) this.builder.catchUp(orange < blue ? 0 : 1);
       return;
     }
     const { x, y } = this.ball.body.position;
     const side = level.goals.findIndex((g) => x > g.x && x < g.x + g.w && y > g.y && y < g.y + g.h);
     if (side < 0) return;
     const scorer = 1 - side;
-    this.loser = side;
     this.goals[scorer]++;
     this.showScore();
     this.banner.setText(scorer ? 'Blue scores!' : 'Orange scores!').setColor(scorer ? '#45d0df' : '#ff9a3c');
