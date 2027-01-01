@@ -2,10 +2,13 @@
 id: doc-1
 title: Tech stack
 created_date: '2027-01-01T13:12:21Z'
+updated_date: '2027-01-01T13:15:31Z'
 ---
 ep is a 1v1 2D platformer for two players on one computer. It runs in the browser, so players only need to open a link.
 
-**Status:** Michel has decided the items marked *Decided*. Items marked *Proposed* are recommendations waiting for confirmation.
+It is loosely based on [Superfighters](https://www.newgrounds.com/portal/view/575163), a chaotic platform fighter with melee, guns and random weapon drops.
+
+**Status:** Michel has decided the items marked *Decided*. Items marked *Proposed* are recommendations that still need confirmation.
 
 ## Summary
 
@@ -14,10 +17,12 @@ ep is a 1v1 2D platformer for two players on one computer. It runs in the browse
 | Language | TypeScript | Decided |
 | Multiplayer | Both players on one machine, no server | Decided |
 | Hosting | Directly from this GitHub repo | Decided |
-| Hosting method | GitHub Pages, deployed by GitHub Actions | Proposed |
-| Game engine | Phaser 4 | Proposed |
+| Hosting method | GitHub Pages | Decided |
+| Publishing | GitHub Actions, on every push to `main` | Proposed |
+| Game engine | Phaser 4 | Decided |
 | Physics | Arcade Physics, included in Phaser | Proposed |
-| Build tool | Vite | Proposed |
+| Build tool | Vite | Decided |
+| Controls | Keyboard first, gamepads later | Decided |
 | Tests | Vitest | Proposed |
 
 ## Why these choices
@@ -43,7 +48,7 @@ Adding play between two machines later would mean reworking a good part of the g
 
 It includes physics, keyboard and gamepad input, sound and animation, so we don't have to build or combine them ourselves. PixiJS, the alternative we considered, mainly handles drawing.
 
-Arcade Physics uses simple boxes and circles, which suits a platformer. Phaser also includes Matter.js if the game needs realistic rotation and collisions.
+Arcade Physics is proposed because it uses simple boxes and circles, and gives direct control over speed, acceleration and jumps. That suits a first phase focused on game feel. Its boxes don't rotate, so tumbling crates or ragdolls would need Matter.js, which Phaser also includes. Superfighters itself uses Box2D, a full physics engine. Switching later would mean retuning movement, so this is best settled early.
 
 ### Vite
 
@@ -73,8 +78,14 @@ Vite 8.4.6 needs Node.js 20.19 or later in the 20 series, or 22.12 or later. Onl
 - Set Vite's `base` to `/ep/`, because the site is served from a subfolder. Otherwise the published page won't find its files.
 - In the repository's **Settings → Pages**, set the source to **GitHub Actions**. Pages is not turned on yet.
 
-## Open questions
+## Development order
 
-- What kind of 1v1 is it: a platform fighter, a shooter, a race or something else? This could change the physics choice.
-- Do players share one keyboard, use gamepads, or both? Some keyboards miss key presses when many keys are held at once, which matters if two players share one.
-- Is Phaser confirmed as the engine?
+1. **Game feel:** movement, jumping and fighting, with placeholder shapes and both players on one keyboard.
+2. **Gamepads:** the finished game should work with keyboard, gamepads or one of each. Keep input reading separate from player logic so gamepads can be added without changing the movement code.
+3. **Look and assets:** pixel art inspired by [Superbrothers: Sword & Sworcery EP](https://www.nintendo.com/us/store/products/superbrothers-sword-and-sworcery-ep-switch/) and [Animal Well](https://www.nintendo.com/us/store/products/animal-well-switch/).
+
+Some keyboards miss key presses when many keys are held at once. Choose the two players' keys with that in mind and test them on real keyboards.
+
+## Open question
+
+- Should crates, bodies and other objects tumble and rotate realistically? If so, use Matter.js instead of Arcade Physics.
