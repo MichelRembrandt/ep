@@ -10,7 +10,7 @@ export const settings = {
   ball: { ...BALL },
   build: { ...BUILD },
   building: true, // players place objects during the match
-  mirrorAfter: false, // also mirror what is placed after a goal
+  mirrorAfter: false, // also mirror what is placed between goals
   randomSize: true, // another level size for every match
   bump: true, // players block each other
   trails: true,

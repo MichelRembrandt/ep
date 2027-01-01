@@ -57,8 +57,8 @@ const EXAMPLES: Record<Size, Level> = {
   small: {
     size: 'small',
     blocks: [
-      { x: 20, y: 400, w: 140, h: 100 },
-      { x: 800, y: 400, w: 140, h: 100 },
+      { x: 20, y: 400, w: 140, h: THIN, oneWay: true },
+      { x: 800, y: 400, w: 140, h: THIN, oneWay: true },
       { x: 110, y: 200, w: 150, h: 20 },
       { x: 700, y: 200, w: 150, h: 20 },
       { x: 330, y: 330, w: 300, h: THIN, oneWay: true },
@@ -77,8 +77,8 @@ const EXAMPLES: Record<Size, Level> = {
   medium: {
     size: 'medium',
     blocks: [
-      { x: 20, y: 560, w: 180, h: 120 },
-      { x: 1080, y: 560, w: 180, h: 120 },
+      { x: 20, y: 560, w: 180, h: THIN, oneWay: true },
+      { x: 1080, y: 560, w: 180, h: THIN, oneWay: true },
       { x: 120, y: 340, w: 220, h: 24 },
       { x: 940, y: 340, w: 220, h: 24 },
       { x: 270, y: 565, w: 190, h: THIN, oneWay: true },
@@ -104,8 +104,8 @@ const EXAMPLES: Record<Size, Level> = {
   large: {
     size: 'large',
     blocks: [
-      { x: 20, y: 720, w: 220, h: 140 },
-      { x: 1360, y: 720, w: 220, h: 140 },
+      { x: 20, y: 720, w: 220, h: THIN, oneWay: true },
+      { x: 1360, y: 720, w: 220, h: THIN, oneWay: true },
       { x: 200, y: 510, w: 240, h: 24 },
       { x: 1160, y: 510, w: 240, h: 24 },
       { x: 120, y: 300, w: 200, h: 24 },
@@ -143,7 +143,7 @@ export interface Built { owner: number; pair: number; block?: Block; crate?: Cra
 /** Lasts for one match and is never saved with the level. */
 export const built: Built[] = [];
 
-/** Only the raised goals with a platform under each, the players and the ball. */
+/** Only the raised goals with a jump-through platform under each, the players and the ball. */
 export function emptyLevel(size: Size = level.size): Level {
   const { blocks, ...rest } = exampleLevel(size);
   return { ...rest, blocks: blocks.slice(0, 2), crates: [] }; // the first two carry the goals

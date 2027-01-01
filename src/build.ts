@@ -146,12 +146,12 @@ export class Builder {
     if (n) this.turns = [0, 1].map((i) => this.turn(i, Array.from({ length: n }, () => deal(false))));
   }
 
-  /** After a goal: the player who conceded places one random object. */
-  afterGoal(loser: number) {
+  /** During the match: the player who is behind places one random object. */
+  catchUp(behind: number) {
     this.mirror = settings.mirrorAfter;
     this.turns = [null, null];
-    this.turns[loser] = this.turn(loser, [deal(true)]);
-    this.turns[loser]!.wait = 400;
+    this.turns[behind] = this.turn(behind, [deal(true)]);
+    this.turns[behind]!.wait = 400;
   }
 
   private turn(player: number, pieces: Piece[]): Turn {
