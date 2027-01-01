@@ -32,9 +32,6 @@ export const newMotion = (facing: -1 | 1): Motion => ({
   coyote: 0, buffer: 0, airJumpsLeft: 0, wallLock: 0,
 });
 
-const WALL_SLIDE_SPEED = 130;
-const WALL_LOCK_MS = 130;
-
 const approach = (from: number, to: number, by: number) =>
   from < to ? Math.min(from + by, to) : Math.max(from - by, to);
 
@@ -73,9 +70,9 @@ export function stepMotion(m: Motion, input: Intent, touch: Contacts, t: Tuning,
     const fromGround = m.grounded || m.coyote > 0;
     if (fromGround || wall || m.airJumpsLeft > 0) {
       if (!fromGround && wall) {
-        m.vx = -wall * t.runSpeed;
+        m.vx = (-wall * t.runSpeed * t.wallPush) / 100;
         m.facing = wall === 1 ? -1 : 1;
-        m.wallLock = WALL_LOCK_MS;
+        m.wallLock = t.wallLockMs;
       } else if (!fromGround) {
         m.airJumpsLeft--;
       }
@@ -99,8 +96,13 @@ export function stepMotion(m: Motion, input: Intent, touch: Contacts, t: Tuning,
   // Falling
   let pull = gravity;
   if (m.vy >= 0) pull *= t.fallGravity * (input.down ? t.fastFall : 1);
-  m.vy = Math.min(m.vy + pull * s, t.maxFall);
-  if (wall && input.move === wall && !input.down) m.vy = Math.min(m.vy, WALL_SLIDE_SPEED);
+  const sliding = wall !== 0 && input.move === wall && !input.down;
+  if (sliding && m.vy > t.slideSpeed) {
+    const brake = t.slideBrakeMs > 0 ? (t.maxFall / t.slideBrakeMs) * dt : Infinity;
+    m.vy = approach(m.vy, t.slideSpeed, brake);
+  } else {
+    m.vy = Math.min(m.vy + pull * s, sliding ? t.slideSpeed : t.maxFall);
+  }
 
   return jumped;
 }

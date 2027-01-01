@@ -14,7 +14,11 @@ export interface Tuning {
   coyoteMs: number;
   bufferMs: number;
   fastFall: number; // x falling gravity while holding down
-  wallJump: number; // 0 or 1
+  wallJump: number; // 0 or 1, turns on wall slides and wall jumps
+  slideSpeed: number; // px/s
+  slideBrakeMs: number; // top fall speed to standstill on a wall
+  wallPush: number; // % of top speed, sideways
+  wallLockMs: number; // no steering after a wall jump
 }
 
 export interface Control {
@@ -31,7 +35,7 @@ export const GROUPS: { title: string; controls: Control[] }[] = [
   {
     title: 'Running',
     controls: [
-      { key: 'runSpeed', label: 'Top speed', hint: 'How fast a player runs', min: 100, max: 800, step: 10, unit: ' px/s' },
+      { key: 'runSpeed', label: 'Top speed', hint: 'How fast a player runs', min: 100, max: 1400, step: 10, unit: ' px/s' },
       { key: 'accelMs', label: 'Time to top speed', hint: 'Low is instant, high is sluggish', min: 0, max: 600, step: 10, unit: ' ms' },
       { key: 'stopMs', label: 'Time to stop', hint: 'High feels like ice', min: 0, max: 800, step: 10, unit: ' ms' },
       { key: 'turnBoost', label: 'Turn sharpness', hint: 'Extra push when reversing', min: 1, max: 5, step: 0.1, unit: '×' },
@@ -51,8 +55,17 @@ export const GROUPS: { title: string; controls: Control[] }[] = [
     controls: [
       { key: 'airControl', label: 'Air control', hint: 'Steering compared with the ground', min: 0, max: 150, step: 5, unit: '%' },
       { key: 'fallGravity', label: 'Fall weight', hint: 'Gravity on the way down', min: 0.5, max: 4, step: 0.1, unit: '×' },
-      { key: 'fastFall', label: 'Fast fall', hint: 'Extra gravity while holding down', min: 1, max: 5, step: 0.1, unit: '×' },
-      { key: 'maxFall', label: 'Top fall speed', hint: 'Falling never gets faster than this', min: 200, max: 1600, step: 20, unit: ' px/s' },
+      { key: 'fastFall', label: 'Fast fall', hint: 'Extra gravity while holding down', min: 1, max: 10, step: 0.1, unit: '×' },
+      { key: 'maxFall', label: 'Top fall speed', hint: 'Falling never gets faster than this', min: 200, max: 2600, step: 20, unit: ' px/s' },
+    ],
+  },
+  {
+    title: 'Walls',
+    controls: [
+      { key: 'slideSpeed', label: 'Wall slide speed', hint: 'While pushing into a wall. 0 clings to it', min: 0, max: 800, step: 10, unit: ' px/s' },
+      { key: 'slideBrakeMs', label: 'Wall slide braking', hint: 'Low grabs at once, high skids down first', min: 0, max: 1000, step: 10, unit: ' ms' },
+      { key: 'wallPush', label: 'Wall jump push', hint: 'Sideways kick compared with top speed', min: 0, max: 200, step: 5, unit: '%' },
+      { key: 'wallLockMs', label: 'Wall jump commitment', hint: 'Time before you can steer back', min: 0, max: 500, step: 10, unit: ' ms' },
     ],
   },
   {
@@ -68,11 +81,15 @@ const balanced: Tuning = {
   runSpeed: 340, accelMs: 90, stopMs: 70, turnBoost: 1.8, airControl: 70,
   jumpHeight: 135, riseMs: 340, fallGravity: 1.5, maxFall: 900, shortHop: 55,
   airJumps: 0, coyoteMs: 80, bufferMs: 100, fastFall: 1.8, wallJump: 0,
+  slideSpeed: 130, slideBrakeMs: 0, wallPush: 100, wallLockMs: 130,
 };
 
 export const PRESETS: Record<string, Tuning> = {
   Balanced: balanced,
   Snappy: { ...balanced, runSpeed: 420, accelMs: 40, stopMs: 30, turnBoost: 3, airControl: 100, jumpHeight: 140, riseMs: 270, fallGravity: 1.8, maxFall: 1100 },
-  Floaty: { ...balanced, runSpeed: 300, accelMs: 180, stopMs: 220, turnBoost: 1.2, airControl: 60, jumpHeight: 170, riseMs: 520, fallGravity: 1, maxFall: 600 },
-  Heavy: { ...balanced, runSpeed: 260, accelMs: 240, stopMs: 160, turnBoost: 1.2, airControl: 35, jumpHeight: 120, riseMs: 310, fallGravity: 2.2, maxFall: 1200 },
+  // Michel's playtest settings, 2027-01-01
+  Ours: {
+    ...balanced, runSpeed: 800, accelMs: 80, stopMs: 90, turnBoost: 2, airControl: 30,
+    jumpHeight: 140, riseMs: 320, fallGravity: 1.8, maxFall: 1600, shortHop: 65, fastFall: 5, wallJump: 1,
+  },
 };
