@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { changeLength, hangGravity, launch, newGun, ropeTension, shotAngle, stepGun, stepSwing, type Gun } from './gun';
 import { Builder, NAMES, rectOfBuilt, type Turn } from './build';
 import { readIntent } from './keyboard';
-import { allCrates, built, crosses, HEIGHT, level, PLAYER_H, PLAYER_W, ropeTop, surfaces, WIDTH, type Block } from './level';
+import { allCrates, built, crosses, HEIGHT, INSIDE, level, PLAYER_H, PLAYER_W, ropeTop, surfaces, WIDTH, type Block } from './level';
 import { newMotion, stepMotion, type Intent, type Motion } from './movement';
 import { settings } from './settings';
 
@@ -75,6 +75,8 @@ export class Arena extends Phaser.Scene {
   /** While someone has an object to place, the match stands still. */
   builder = new Builder(() => this.buildLevel());
   private labels: Phaser.GameObjects.Text[] = [];
+  private ruler!: Phaser.GameObjects.Container;
+  private sized = ''; // the level size that the canvas has now
   private loser = 0;
   private cheer = 0; // ms until the next kickoff, 0 while playing
   shots: Shot[] = [];
@@ -91,7 +93,7 @@ export class Arena extends Phaser.Scene {
   private behind = 0;
 
   create() {
-    this.drawRuler();
+    this.ruler = this.add.container().setDepth(-3);
     this.scenery = this.add.graphics().setDepth(-2);
     this.trails = this.add.graphics();
     this.buildLevel();
@@ -178,6 +180,8 @@ export class Arena extends Phaser.Scene {
   reset() {
     this.goals = [0, 0];
     this.builder.clear();
+    if (this.sized !== level.size) this.resize();
+    this.sized = level.size;
     this.buildLevel();
     this.kickoff();
     if (settings.building && !this.editing) this.builder.start();
@@ -733,12 +737,20 @@ export class Arena extends Phaser.Scene {
     });
   }
 
-  /** Faint height lines above the floor, to judge jumps by. */
-  private drawRuler() {
-    const g = this.add.graphics().lineStyle(1, 0xffffff, 0.07).setDepth(-3);
-    for (let h = 100; h <= 600; h += 100) {
-      g.lineBetween(20, 680 - h, WIDTH - 20, 680 - h);
-      this.add.text(900, 680 - h, `${h} px`, { fontSize: '13px', color: '#a894b3' }).setOrigin(0.5, 1).setResolution(2);
+  /** Fits the canvas and everything that hangs on the screen to the level's size. */
+  private resize() {
+    this.scale.resize(WIDTH, HEIGHT);
+    const k = WIDTH / 1280; // text keeps the same size on the page
+    this.banner.setPosition(WIDTH / 2, 62 * k).setScale(k);
+    this.labels.forEach((l, i) => l.setPosition(i ? WIDTH - 40 * k : 40 * k, 34 * k).setScale(k));
+
+    // Faint height lines above the floor, to judge jumps by.
+    this.ruler.removeAll(true);
+    const g = this.add.graphics().lineStyle(1, 0xffffff, 0.07);
+    this.ruler.add(g);
+    for (let h = 100; h < INSIDE.bottom - INSIDE.top; h += 100) {
+      g.lineBetween(INSIDE.left, INSIDE.bottom - h, INSIDE.right, INSIDE.bottom - h);
+      this.ruler.add(this.add.text(WIDTH * 0.7, INSIDE.bottom - h, `${h} px`, { fontSize: '13px', color: '#a894b3' }).setOrigin(0.5, 1).setResolution(2));
     }
   }
 }

@@ -1,7 +1,7 @@
 import { setPlaying } from './keyboard';
 import {
-  defaultLevel, fitBlock, fitCrate, fitGoal, fitPoint, full, HEIGHT, INSIDE, level, mirrored, parseLevel,
-  PLAYER_H, PLAYER_W, saveLevel, setLevel, surfaces, THIN, WIDTH, type Level, type Point, type Rect,
+  fitBlock, fitCrate, fitGoals, fitPoint, full, HEIGHT, INSIDE, level, mirrored, originalLevel, parseLevel,
+  PLAYER_H, PLAYER_W, resized, saveLevel, setLevel, surfaces, THIN, WIDTH, type Level, type Point, type Rect, type Size,
 } from './level';
 import type { Arena } from './scene';
 import { settings } from './settings';
@@ -40,13 +40,17 @@ export class Editor {
       const tool = (e.target as HTMLElement).closest('button')?.value as Tool | undefined;
       if (tool) this.pickTool(tool);
     });
+    $('sizes').addEventListener('click', (e) => {
+      const size = (e.target as HTMLElement).closest('button')?.value as Size | undefined;
+      if (size && size !== level.size) this.replace(() => resized(level, size));
+    });
     $('undo').addEventListener('click', () => this.undo());
     $('redo').addEventListener('click', () => this.redo());
     $('duplicate').addEventListener('click', () => this.duplicate());
     $('delete').addEventListener('click', () => this.remove());
     $('mirror').addEventListener('click', () => this.replace(() => this.checked(mirrored(level))));
     $('empty').addEventListener('click', () => this.replace(() => ({ ...level, blocks: [], crates: [] })));
-    $('original').addEventListener('click', () => this.replace(defaultLevel));
+    $('original').addEventListener('click', () => this.replace(() => originalLevel()));
     $('copy-level').addEventListener('click', () => this.copy());
     $('load-level').addEventListener('click', () => {
       if (this.replace(() => parseLevel($<HTMLTextAreaElement>('level-text').value))) this.say('Level loaded.');
@@ -76,7 +80,7 @@ export class Editor {
   private setRect({ kind, index }: Item, r: Rect) {
     const centre = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
     if (kind === 'block') level.blocks[index] = fitBlock({ ...level.blocks[index], ...r });
-    else if (kind === 'goal') level.goals[index] = fitGoal(r);
+    else if (kind === 'goal') level.goals = fitGoals(index, r);
     else if (kind === 'crate') level.crates[index] = fitCrate({ ...level.crates[index], ...centre, size: Math.max(r.w, r.h) });
     else if (kind === 'spawn') level.spawns[index] = fitPoint(centre, PLAYER_W, PLAYER_H);
     else level.ball = fitPoint(centre, settings.ball.size, settings.ball.size);
@@ -323,12 +327,17 @@ export class Editor {
     }
     this.say(stuck.length ? `${stuck.map((s) => s.name).join(' and ')} would start inside something solid.` : '');
 
+    if (this.picked?.kind === 'goal') {
+      const r = level.goals[1 - this.picked.index]; // it moves along
+      g.lineStyle(2, 0xffffff, 0.5).strokeRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+    }
     if (this.picked) {
       const r = this.rect(this.picked);
       g.lineStyle(2, 0xffffff).strokeRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
       g.fillStyle(0xffffff);
       for (const c of this.corners(this.picked)) g.fillRect(r.x + c.sx * r.w - 6, r.y + c.sy * r.h - (r.h === THIN ? 0 : 6), 12, 12);
     }
+    document.querySelectorAll<HTMLButtonElement>('#sizes button').forEach((b) => (b.ariaPressed = String(b.value === level.size)));
     const removable = this.picked?.kind === 'block' || this.picked?.kind === 'crate';
     $<HTMLButtonElement>('delete').disabled = $<HTMLButtonElement>('duplicate').disabled = !removable;
     $<HTMLButtonElement>('undo').disabled = !this.done.length;

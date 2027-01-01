@@ -59,31 +59,36 @@ function spots(p: Piece, at: Point, mirror: boolean): Point[] {
 /** Whether the ball can still get from its start to both goals and both players. */
 function open(extra: Rect[]): boolean {
   const room = settings.ball.size / 2;
-  const walls = [...surfaces().filter((b) => !b.oneWay), ...extra].map((r) => grow(r, room - 2));
   const cols = WIDTH / GRID;
-  const free = (c: number, r: number) => {
-    const x = c * GRID;
-    const y = r * GRID;
-    return !walls.some((w) => x > w.x && x < w.x + w.w && y > w.y && y < w.y + w.h);
-  };
-  const cell = (p: Point) => Math.round(p.y / GRID) * cols + Math.round(p.x / GRID);
-  const seen = new Set([cell(level.ball)]);
-  const queue = [...seen];
-  for (let i = 0; i < queue.length; i++) {
-    const c = queue[i] % cols;
-    const r = Math.floor(queue[i] / cols);
-    for (const [x, y] of [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]]) {
-      const next = y * cols + x;
-      if (x < 0 || x >= cols || y < 0 || y * GRID >= HEIGHT || seen.has(next) || !free(x, y)) continue;
-      seen.add(next);
-      queue.push(next);
+  const rows = HEIGHT / GRID;
+  const wall = new Uint8Array(cols * rows);
+  for (const s of [...surfaces().filter((b) => !b.oneWay), ...extra]) {
+    const r = grow(s, room - 2);
+    for (let y = Math.max(0, Math.floor(r.y / GRID) + 1); y < Math.min(rows, (r.y + r.h) / GRID); y++) {
+      for (let x = Math.max(0, Math.floor(r.x / GRID) + 1); x < Math.min(cols, (r.x + r.w) / GRID); x++) wall[y * cols + x] = 1;
     }
   }
-  const reached = (r: Rect) => queue.some((q) => {
-    const x = (q % cols) * GRID;
-    const y = Math.floor(q / cols) * GRID;
-    return x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
-  });
+  const cell = (p: Point) => Math.round(p.y / GRID) * cols + Math.round(p.x / GRID);
+  const seen = new Uint8Array(cols * rows);
+  const queue = [cell(level.ball)];
+  const visit = (c: number) => {
+    if (wall[c] || seen[c]) return;
+    seen[c] = 1;
+    queue.push(c);
+  };
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i];
+    if (c % cols) visit(c - 1);
+    if (c % cols < cols - 1) visit(c + 1);
+    if (c >= cols) visit(c - cols);
+    if (c < cols * (rows - 1)) visit(c + cols);
+  }
+  const reached = (r: Rect) => {
+    for (let y = Math.ceil(r.y / GRID); y * GRID < r.y + r.h; y++) {
+      for (let x = Math.ceil(r.x / GRID); x * GRID < r.x + r.w; x++) if (seen[y * cols + x]) return true;
+    }
+    return false;
+  };
   return [...level.goals, ...level.spawns.map((s) => around(s, 60, 60))].every(reached);
 }
 
@@ -151,7 +156,7 @@ export class Builder {
 
   private turn(player: number, pieces: Piece[]): Turn {
     const turn: Turn = {
-      pieces, total: pieces.length, at: { x: player ? WIDTH - 320 : 320, y: 260 },
+      pieces, total: pieces.length, at: { x: (WIDTH * (player ? 3 : 1)) / 4, y: HEIGHT / 3 },
       held: { x: 0, y: 0 }, way: { x: 0, y: 0 }, why: '', target: null, wait: 0, nudge: 0,
     };
     this.look(turn);

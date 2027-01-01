@@ -20,11 +20,14 @@
       <div class="row">
         <button id="undo">Undo</button><button id="redo">Redo</button><button id="duplicate">Duplicate</button><button id="delete">Delete</button><button id="mirror">Mirror left to right</button>
       </div>
+      <div id="sizes" class="row" role="group" aria-label="Level size">
+        <button value="small">Small</button><button value="medium">Medium</button><button value="large">Large</button>
+      </div>
     </div>
     <div id="stage"><button id="focus" hidden>Click to play</button></div>
     <div id="designer-more" hidden>
       <p id="level-message" role="status"></p>
-      <p>Pick a tool and drag to draw. Hanging crates get a rope to whatever is right above them. With Select, drag things to move them and drag their corners to resize. The goals, the ball and both players can be moved too. Arrow keys nudge, Delete removes, and Ctrl or ⌘ with Z undoes. Your level is saved in this browser.</p>
+      <p>Pick a tool and drag to draw. Hanging crates get a rope to whatever is right above them. With Select, drag things to move them and drag their corners to resize. The goals, the ball and both players can be moved too, and the goals always mirror each other. Small, Medium and Large change the level size and stretch what is in it. Arrow keys nudge, Delete removes, and Ctrl or ⌘ with Z undoes. Your level is saved in this browser.</p>
       <label for="level-text">Paste a copied level here to load it</label>
       <textarea id="level-text" rows="2" spellcheck="false"></textarea>
       <div class="row"><button id="load-level">Load pasted level</button><button id="copy-level">Copy level</button><button id="empty">Empty the level</button><button id="original">Original level</button></div>
