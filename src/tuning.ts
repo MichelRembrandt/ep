@@ -40,7 +40,13 @@ export interface GunTuning {
   reloadMs: number;
   hookSize: number; // px of leeway around players and the ball
   knockback: number; // px/s
-  pushPower: number; // px/s, from the second kind of shot
+  // The second kind of shot, which blasts things away
+  pushPower: number; // px/s at full charge
+  pushTap: number; // % of that without charging
+  pushChargeMs: number; // hold this long for full charge
+  pushBlast: number; // px around the impact at full charge, half of it without charging
+  pushSelf: number; // % for the shooter, when it hits a wall or floor near them
+  pushSpeed: number; // px/s
   pushDelayMs: number;
   recoil: number; // px/s
   ropePull: number; // px/s², the same at any distance
@@ -186,7 +192,12 @@ const GUN_GROUPS: Group[] = [
   {
     title: 'Push shot',
     controls: [
-      { key: 'pushPower', label: 'Push strength', hint: 'Speed given to whatever it hits', min: 0, max: 2400, step: 50, unit: ' px/s' },
+      { key: 'pushPower', label: 'Push strength', hint: 'Speed given to whatever it hits, at full charge', min: 0, max: 2400, step: 50, unit: ' px/s' },
+      { key: 'pushTap', label: 'Strength of a quick tap', hint: 'Compared with full charge', min: 0, max: 100, step: 5, unit: '%' },
+      { key: 'pushChargeMs', label: 'Charge time', hint: 'Hold the key this long for full strength', min: 0, max: 2000, step: 50, unit: ' ms' },
+      { key: 'pushBlast', label: 'Blast size', hint: 'Everything this close to the impact is pushed too', min: 0, max: 400, step: 10, unit: ' px' },
+      { key: 'pushSelf', label: 'Launch yourself', hint: 'Push on the shooter when it hits a wall or the floor close by', min: 0, max: 200, step: 5, unit: '%' },
+      { key: 'pushSpeed', label: 'Push shot speed', hint: 'How fast it flies', min: 300, max: 4000, step: 50, unit: ' px/s' },
       { key: 'pushDelayMs', label: 'Time between pushes', hint: '', min: 0, max: 3000, step: 50, unit: ' ms' },
     ],
   },
@@ -230,7 +241,8 @@ export const CONTROLS = TABS.flatMap((t) => t.groups).flatMap((g) => g.controls)
 export const GUN: GunTuning = {
   aimSpeed: 570, aimRampMs: 40, aimStart: 0, aimSnap: 0, aimWalk: 0, aimGuide: 160, aimAssist: 8, aimRemember: 0,
   shotSpeed: 4000, shotDrop: 600, hooks: 1, hookSize: 10, spread: 0, range: 1400,
-  magazine: 0, fireDelayMs: 200, reloadMs: 800, knockback: 0, recoil: 60, pushPower: 900, pushDelayMs: 500,
+  magazine: 0, fireDelayMs: 200, reloadMs: 800, knockback: 0, recoil: 60, 
+  pushPower: 1500, pushTap: 45, pushChargeMs: 600, pushBlast: 140, pushSelf: 105, pushSpeed: 2400, pushDelayMs: 350,
   ropePull: 6500, ropeLength: 90, ropeLife: 3, ropeBounce: 60, ropeGrip: 10,
   swingPush: 2200, ropeGravity: 0.8, swingDrag: 30, reelSpeed: 380, releaseBoost: 15, flingKeep: 90,
 };

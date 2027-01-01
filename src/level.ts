@@ -143,17 +143,10 @@ export interface Built { owner: number; pair: number; block?: Block; crate?: Cra
 /** Lasts for one match and is never saved with the level. */
 export const built: Built[] = [];
 
-/** Nothing but the goals, the ball and the players, all on the floor. */
+/** Only the raised goals with a platform under each, the players and the ball. */
 export function emptyLevel(size: Size = level.size): Level {
-  const { left, right, bottom } = insideOf(size);
-  const goal = { y: bottom - 124, w: 72, h: 124 };
-  const y = bottom - PLAYER_H / 2;
-  return {
-    size, blocks: [], crates: [],
-    goals: [{ x: left, ...goal }, { x: right - goal.w, ...goal }],
-    spawns: [{ x: left + 130, y }, { x: right - 130, y }],
-    ball: { x: (left + right) / 2, y: bottom - 22 },
-  };
+  const { blocks, ...rest } = exampleLevel(size);
+  return { ...rest, blocks: blocks.slice(0, 2), crates: [] }; // the first two carry the goals
 }
 
 const KEY = 'ep-level';
@@ -168,7 +161,9 @@ export function setLevel(next: Level) {
   INSIDE = insideOf(level.size);
 }
 
-export const exampleLevel = (size = level.size) => copy(EXAMPLES[size]);
+export function exampleLevel(size: Size = level.size): Level {
+  return copy(EXAMPLES[size]);
+}
 
 /** Every fixed surface: the outer walls, the platforms, a crossbar on each goal and what players placed. */
 export function surfaces(): Block[] {
@@ -287,13 +282,22 @@ export function mirrored(from: Level): Level {
   });
 }
 
+const plain = (l: Level) => JSON.stringify(parseLevel(JSON.stringify(l)));
+const same = (a: Level, b: Level) => plain(a) === plain(b);
+
+/** A new match gets another size than the last one. A level from the designer keeps its own. */
+export function pickSize(first = false) {
+  if (!same(level, emptyLevel())) return;
+  const sizes = (Object.keys(SIZES) as Size[]).filter((s) => first || s !== level.size);
+  setLevel(emptyLevel(sizes[Math.floor(Math.random() * sizes.length)]));
+}
+
 /**
  * The same level in another size. An empty or example level becomes the one of that size.
  * Anything else is stretched, except for the players and the ball, which keep their size.
  */
 export function resized(from: Level, size: Size): Level {
-  const plain = (l: Level) => JSON.stringify(parseLevel(JSON.stringify(l)));
-  for (const make of [emptyLevel, exampleLevel]) if (plain(from) === plain(make(from.size))) return make(size);
+  for (const make of [emptyLevel, exampleLevel]) if (same(from, make(from.size))) return make(size);
   const a = insideOf(from.size);
   const b = insideOf(size);
   const fx = (b.right - b.left) / (a.right - a.left);

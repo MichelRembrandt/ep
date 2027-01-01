@@ -1,7 +1,8 @@
 import { BALL, BALL_CONTROLS, BUILD, BUILD_CONTROLS, CONTROLS, PRESETS, type Tuning } from './tuning';
 
 const KEY = 'ep-movement';
-const VERSION = 4; // 2: soccer, with a rope that pulls. 3: slower running, less bounce. 4: one start object
+const VERSION = 5; // 2: soccer, with a rope that pulls. 3: slower running, less bounce. 4: one start object.
+// 5: a push shot that charges
 
 export const settings = {
   version: VERSION,
@@ -10,12 +11,13 @@ export const settings = {
   build: { ...BUILD },
   building: true, // players place objects during the match
   mirrorAfter: false, // also mirror what is placed after a goal
+  randomSize: true, // another level size for every match
   bump: true, // players block each other
   trails: true,
   squash: true,
 };
 
-export const SWITCHES = ['bump', 'trails', 'squash', 'building', 'mirrorAfter'] as const;
+export const SWITCHES = ['bump', 'trails', 'squash', 'building', 'mirrorAfter', 'randomSize'] as const;
 
 // These meant something else before version 2, so an older save does not bring them back.
 const CHANGED = new Set(['knockback', 'magazine', 'swingPush', 'swingDrag']);
@@ -23,6 +25,7 @@ const CHANGED = new Set(['knockback', 'magazine', 'swingPush', 'swingDrag']);
 // Old defaults and the version that replaced them. Someone who never moved these sliders gets the new values.
 const REPLACED: Record<string, { was: number; until: number }> = {
   runSpeed: { was: 790, until: 3 }, bounce: { was: 95, until: 3 }, startObjects: { was: 2, until: 4 },
+  pushPower: { was: 900, until: 5 }, pushDelayMs: { was: 500, until: 5 },
 };
 
 /** Copies every saved number that still exists and is within its slider's limits. */

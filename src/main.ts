@@ -1,15 +1,19 @@
 import * as Phaser from 'phaser';
 import { listen } from './keyboard';
 import { Editor } from './editor';
-import { HEIGHT, WIDTH } from './level';
+import { HEIGHT, pickSize, WIDTH } from './level';
 import { buildPanel } from './panel';
 import { Arena } from './scene';
-import { load } from './settings';
+import { load, settings } from './settings';
 import './style.css';
 
 load();
+if (settings.randomSize) pickSize(true);
 const arena = new Arena('arena');
-const reset = () => arena.reset();
+const reset = () => {
+  if (settings.randomSize) pickSize();
+  arena.reset();
+};
 buildPanel(reset);
 listen(reset);
 
